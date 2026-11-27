@@ -39,6 +39,7 @@ python scripts/challenge.py --device cuda \
 |---|---|
 | `configs/rescue/velocity_50hz_2m.json` | 可运行的基线训练。JSON 设置 PPO 和控制频率，引用 YAML 设置动力学、任务和奖励。 |
 | `configs/rescue/plan.json` | 可运行的九阶段仿真课程。先用同一 seed 生成基线，再用 `scripts/curriculum.py` 做阶段迁移和基础任务回归。 |
+| `configs/rescue/precision_plan.json` | 从同一 2 米基线开始的精度课程，依次使用 1 米、75 厘米和 50 厘米判定半径。 |
 | `configs/flight_curriculum.yaml` | 14 阶段、28 个难度档的课程设计。统一定义悬停、航线、运动目标、采样配比和晋级条件。 |
 
 ```bash
@@ -50,3 +51,17 @@ python scripts/validate_flight_curriculum.py
 ```
 
 14 阶段 YAML 已有独立结构校验。完整训练需要将统一任务观测、驻留与航点判定、速度模长约束和混合采样接入仿真。现有九阶段运行入口读取 `configs/rescue/plan.json`。
+
+## 精度课程
+
+使用同种子的 2 米基线 `best.pt` 启动。三档沿用直线目标、10–30 米初距、0–5 m/s 初速、40 秒截止和原奖励。每档继承上一档入选的 actor，并同时验证当前半径和原 2 米任务。
+
+```bash
+bash scripts/run_curriculum.sh \
+  --plan configs/rescue/precision_plan.json \
+  --baseline-root runs/baseline/velocity_50hz_2m \
+  --device cuda --seeds 42 --physics-steps 4000000 \
+  --out runs/curriculum_precision
+```
+
+课程汇总写入 `runs/curriculum_precision/curriculum_summary.json`。默认要求当前档和 2 米回归的成功率均至少为 95%，并限制 2 米回归的含超时平均耗时。完成后可在相同的独立评估种子下比较原基线与最终模型，使用 `scripts/rescue.py evaluate --capture-radius 0.5` 统一评估半径。

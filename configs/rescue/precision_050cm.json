@@ -1,0 +1,8 @@
+{
+  "schema": "pursuit-rescue-profile-v1",
+  "base_config": "precision_050cm.yaml",
+  "require_init_checkpoint": true,
+  "bc_updates": 0,
+  "dagger_rounds": 0,
+  "budget_physics_steps": 4000000
+}

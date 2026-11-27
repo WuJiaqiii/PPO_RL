@@ -1,3 +1,4 @@
+import copy
 import json
 from pathlib import Path
 import subprocess
@@ -7,6 +8,7 @@ import unittest
 
 import torch
 
+from pursuit_rl.config.challenge import assert_transfer_compatible
 from pursuit_rl.config.rescue import load_rescue_profile
 from pursuit_rl.learning.rescue_checkpoint import CHECKPOINT_SCHEMA, read_checkpoint
 from pursuit_rl.simulation.rescue_environment import RescueBatch
@@ -38,6 +40,32 @@ class VelocityWorkflowTests(unittest.TestCase):
             self.assertTrue(profile["require_init_checkpoint"])
         output = self.run_script("validate_flight_curriculum.py")
         self.assertIn("Validated 14 stages and 28 difficulty levels", output)
+
+    def test_precision_curriculum_changes_only_capture_radius(self):
+        baseline, baseline_profile = load_rescue_profile(
+            CONFIGS / "velocity_50hz_2m.json", device="cpu"
+        )
+        plan = json.loads((CONFIGS / "precision_plan.json").read_text())
+        self.assertEqual(plan["schema"], "pursuit-curriculum-plan-v1")
+        self.assertEqual(
+            [phase["name"] for phase in plan["phases"]],
+            ["precision_100cm", "precision_075cm", "precision_050cm"],
+        )
+        parent = baseline, baseline_profile
+        for phase, radius in zip(plan["phases"], (1.0, 0.75, 0.5)):
+            with self.subTest(phase=phase["name"]):
+                cfg, profile = load_rescue_profile(
+                    CONFIGS / phase["profile"], device="cpu"
+                )
+                expected = copy.deepcopy(baseline)
+                expected["curriculum"][0]["success_radius"] = radius
+                self.assertEqual(cfg, expected)
+                self.assertTrue(profile["require_init_checkpoint"])
+                self.assertEqual(
+                    (profile["bc_updates"], profile["dagger_rounds"]), (0, 0)
+                )
+                assert_transfer_compatible(*parent, cfg, profile)
+                parent = cfg, profile
 
     def test_deadline_is_a_finite_terminal(self):
         cfg, profile = load_rescue_profile(

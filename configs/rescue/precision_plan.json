@@ -1,0 +1,8 @@
+{
+  "schema": "pursuit-curriculum-plan-v1",
+  "phases": [
+    {"name": "precision_100cm", "profile": "precision_100cm.json"},
+    {"name": "precision_075cm", "profile": "precision_075cm.json"},
+    {"name": "precision_050cm", "profile": "precision_050cm.json"}
+  ]
+}

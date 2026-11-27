@@ -1,0 +1,4 @@
+extends: s0_capture2m.yaml
+stages:
+  stage0:
+    success_radius: 0.5
