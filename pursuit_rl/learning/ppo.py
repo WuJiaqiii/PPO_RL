@@ -23,7 +23,7 @@ class AsymmetricPPO(nn.Module):
     ):
         super().__init__()
         self.config = config
-        self.action_dim = int(config.get("action_dim", 4))
+        self.action_dim = config["action_dim"]
         self.rho = float(config.get("exploration_rho", 0.0))
         self.memory_start = int(config.get("exploration_memory_start", 0))
         if not (0 <= self.rho < 1):
@@ -67,22 +67,6 @@ class AsymmetricPPO(nn.Module):
             std = self.log_std.exp().expand_as(mean)
         return mean, std
 
-    def sample(self, obs, critic_obs, deterministic=False):
-        with torch.no_grad():
-            o = torch.as_tensor(obs, dtype=torch.float32, device=self.device)
-            c = torch.as_tensor(critic_obs, dtype=torch.float32, device=self.device)
-            mean, std = self.distribution_parameters(o)
-            raw = mean if deterministic else mean + std * torch.randn_like(mean)
-            actions = torch.tanh(raw)
-            logprob = self.logprob(mean, std, raw)
-            values = self.critic(c).squeeze(-1)
-        return (
-            actions.cpu().numpy(),
-            raw.cpu().numpy(),
-            logprob.cpu().numpy(),
-            values.cpu().numpy(),
-        )
-
     def sample_tensor(self, obs, critic_obs, deterministic=False):
         """Zero-copy device-resident policy sample for tensor environments."""
         with torch.no_grad():
@@ -120,29 +104,10 @@ class AsymmetricPPO(nn.Module):
         with torch.no_grad():
             return self.critic(critic_obs).squeeze(-1)
 
-    def predict(self, obs):
-        with torch.no_grad():
-            o = torch.as_tensor(obs, dtype=torch.float32, device=self.device)
-            return torch.tanh(self.distribution_parameters(o)[0]).cpu().numpy()
-
-    def values(self, crit):
-        with torch.no_grad():
-            return (
-                self.critic(
-                    torch.as_tensor(crit, dtype=torch.float32, device=self.device)
-                )
-                .squeeze(-1)
-                .cpu()
-                .numpy()
-            )
-
-    def act(self, env, obs):
-        return self.predict(obs)
-
-    def update(self, buffer, aux_pd_coef=0.0):
+    def update(self, buffer):
         if self.actor_optimizer is None or self.critic_optimizer is None:
             raise RuntimeError(
-                "Inference-only model cannot update; initialize a Trainer"
+                "PPO updates require a model with initialized optimizers"
             )
         c = self.config
         options = getattr(buffer, "diagnostic_options", {})
@@ -183,11 +148,6 @@ class AsymmetricPPO(nn.Module):
             buffer.priv.reshape(-1, buffer.priv.shape[-1]), device=device
         )
         raw = torch.as_tensor(buffer.raw.reshape(-1, self.action_dim), device=device)
-        teacher = (
-            torch.as_tensor(buffer.teacher.reshape(-1, self.action_dim), device=device)
-            if aux_pd_coef > 0
-            else None
-        )
         old_lp = torch.as_tensor(buffer.logprob.reshape(-1), device=device)
         adv = torch.as_tensor(buffer.advantage.reshape(-1), device=device)
         ret = torch.as_tensor(buffer.returns.reshape(-1), device=device)
@@ -217,8 +177,8 @@ class AsymmetricPPO(nn.Module):
             "critic_loss": 0.0,
             "entropy_proxy": 0.0,
             "updates": 0,
-            "aux_pd_loss": 0.0,
-            "aux_pd_coef": float(aux_pd_coef),
+            "actor_minibatches": 0,
+            "critic_minibatches": 0,
             "actor_total_loss": 0.0,
             "actor_grad_norm": 0.0,
             "critic_grad_norm": 0.0,
@@ -226,9 +186,6 @@ class AsymmetricPPO(nn.Module):
             "critic_grad_norm_max": 0.0,
             "critic_loss_max": 0.0,
         }
-        if c.get("separate_critic_updates", False):
-            stats["actor_minibatches"] = 0
-            stats["critic_minibatches"] = 0
         self.last_update_diagnostics["partial_metrics"] = stats
         stop = False
         for epoch in range(c["epochs"]):
@@ -252,8 +209,6 @@ class AsymmetricPPO(nn.Module):
                     raise FloatingPointError("Nonfinite PPO likelihood ratio / KL")
                 if c["target_kl"] > 0 and approx_kl > 1.5 * c["target_kl"]:
                     stop = True
-                    if not c.get("separate_critic_updates", False):
-                        break
                 pg_loss = -torch.minimum(
                     ratio * adv[ids],
                     torch.clamp(ratio, 1 - c["clip"], 1 + c["clip"]) * adv[ids],
@@ -265,14 +220,7 @@ class AsymmetricPPO(nn.Module):
                         1 - self.rho * self.rho
                     )
                 self.actor_optimizer.zero_grad(set_to_none=True)
-                # Deterministic teacher regression ONLY during policy update.
-                # We never blend teacher actions with behavior actions: old_lp,
-                # logprob ratios and on-policy PPO sampling remain valid.
-                if teacher is not None:
-                    aux_loss = F.smooth_l1_loss(torch.tanh(mean), teacher[ids])
-                else:
-                    aux_loss = pg_loss.new_zeros(())
-                actor_loss = pg_loss - c["ent_coef"] * ent + aux_pd_coef * aux_loss
+                actor_loss = pg_loss - c["ent_coef"] * ent
                 if guard and not bool(torch.isfinite(actor_loss).item()):
                     raise FloatingPointError("Nonfinite actor loss")
                 if not stop:
@@ -283,20 +231,13 @@ class AsymmetricPPO(nn.Module):
                         error_if_nonfinite=guard,
                     )
                     self.actor_optimizer.step()
-                    if c.get("separate_critic_updates", False):
-                        stats["actor_minibatches"] += 1
+                    stats["actor_minibatches"] += 1
                 else:
                     actor_grad = actor_loss.new_zeros(())
                 with torch.no_grad():
                     self.log_std.clamp_(c.get("log_std_min", -4.0), 1.0)
                 values = self.critic(pr[ids]).squeeze(-1)
-                vf_loss = (
-                    F.huber_loss(
-                        values, ret[ids], delta=c.get("critic_huber_delta", 1.0)
-                    )
-                    if c.get("critic_loss", "mse") == "huber"
-                    else 0.5 * ((values - ret[ids]) ** 2).mean()
-                )
+                vf_loss = F.huber_loss(values, ret[ids])
                 if guard and not bool(torch.isfinite(vf_loss).item()):
                     raise FloatingPointError("Nonfinite critic loss")
                 self.critic_optimizer.zero_grad(set_to_none=True)
@@ -307,12 +248,10 @@ class AsymmetricPPO(nn.Module):
                     error_if_nonfinite=guard,
                 )
                 self.critic_optimizer.step()
-                if c.get("separate_critic_updates", False):
-                    stats["critic_minibatches"] += 1
+                stats["critic_minibatches"] += 1
                 stats["approx_kl"] += approx_kl
                 stats["clip_fraction"] += clip_fraction
                 stats["actor_loss"] += float(pg_loss.detach().item())
-                stats["aux_pd_loss"] += float(aux_loss.detach().item())
                 stats["critic_loss"] += float(vf_loss.detach().item())
                 stats["entropy_proxy"] += float(ent.detach().item())
                 stats["actor_total_loss"] += float(actor_loss.detach().item())
@@ -325,13 +264,10 @@ class AsymmetricPPO(nn.Module):
                     stats["critic_loss_max"], float(vf_loss.detach().item())
                 )
                 stats["updates"] += 1
-            if stop and not c.get("separate_critic_updates", False):
-                break
         for k in (
             "approx_kl",
             "clip_fraction",
             "actor_loss",
-            "aux_pd_loss",
             "critic_loss",
             "entropy_proxy",
             "actor_total_loss",

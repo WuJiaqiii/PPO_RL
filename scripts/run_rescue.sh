@@ -6,7 +6,7 @@ cd "$ROOT"
 PYTHON="${PYTHON:-python}"
 DEVICE="${DEVICE:-cuda}"
 PROFILE="${PROFILE:-configs/rescue/velocity_50hz_2m.json}"
-RUN_ROOT="${RUN_ROOT:-runs/v680_rescue}"
+RUN_ROOT="${RUN_ROOT:-runs/baseline}"
 SEEDS="${SEEDS:-42}"
 PPO_STEPS="${PPO_STEPS:-2000000}"
 EVAL_EPISODES="${EVAL_EPISODES:-256}"
@@ -26,9 +26,9 @@ for seed in $SEEDS; do
       --physics-steps 0 --out "$run_dir" 2>&1 | tee "$run_dir/initialization_console.log"
   fi
   completed="$({ "$PYTHON" - "$latest" <<'PY'
-import sys, torch
-saved=torch.load(sys.argv[1],map_location='cpu',weights_only=False)
-if saved.get('schema')!='pursuit-rescue-checkpoint-v1':raise ValueError('Wrong checkpoint interface')
+import sys
+from pursuit_rl.learning.rescue_checkpoint import read_checkpoint
+saved=read_checkpoint(sys.argv[1])
 print(saved['progress']['physics_steps'])
 PY
   })"

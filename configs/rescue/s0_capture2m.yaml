@@ -1,4 +1,15 @@
-extends: ../basic_v67/s0_standard_pure.yaml
+# Baseline task shared by the executable velocity curriculum.
+device: auto
+reward:
+  w_distance: 0.1
+  w_progress: 8.0
+  w_cpa: 0.0
+  w_action_delta: 0.0
+  w_speed_risk: 0.2
+  w_tilt_risk: 0.2
+  failure_penalty: 25.0
+  w_precision_potential: 0.0
 stages:
   stage0:
     success_radius: 2.0
+    initial_geometry: random

@@ -4,7 +4,6 @@ __pycache__/
 .venv/
 runs/
 results/
-campaign_v5/
 build/
 dist/
 *.egg-info/

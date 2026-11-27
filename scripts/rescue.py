@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone entry point: legacy main.py checkpoints remain a separate interface."""
+"""Train or evaluate a velocity policy and its reference controller."""
 import argparse
 import json
 import sys
@@ -10,7 +10,8 @@ import torch
 from pursuit_rl.config.rescue import load_rescue_profile, rescue_contract
 from pursuit_rl.learning.rescue_checkpoint import load_rescue_checkpoint
 from pursuit_rl.evaluation.rescue import evaluate_rescue
-from pursuit_rl.training.rescue import train_rescue, write_json
+from pursuit_rl.artifacts.io import write_json
+from pursuit_rl.training.rescue import train_rescue
 
 
 def main(argv=None):

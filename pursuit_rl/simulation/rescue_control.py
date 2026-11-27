@@ -44,13 +44,8 @@ def acceleration_to_ctbr(env, acc, profile):
 
 
 def action_to_ctbr(env, action, profile):
-    if profile["action_mode"] == "ctbr":
-        return action
-    if profile["action_mode"] == "velocity":
-        desired_velocity = action * action.new_tensor(profile["velocity_scale"])
-        acc = profile["velocity_gain"] * (desired_velocity - env.pursuer.vel)
-    else:
-        acc = action * profile["acceleration_limit"]
+    desired_velocity = action * action.new_tensor(profile["velocity_scale"])
+    acc = profile["velocity_gain"] * (desired_velocity - env.pursuer.vel)
     return acceleration_to_ctbr(
         env, limit_norm(acc, profile["acceleration_limit"]), profile
     )
@@ -59,18 +54,7 @@ def action_to_ctbr(env, action, profile):
 def reference_action(env, profile):
     """Training data / explicit baseline only. Never called by the learned action decoder."""
     r = env.target.pos - env.pursuer.pos
-    if profile["action_mode"] == "velocity":
-        desired = env.target.vel + limit_norm(
-            profile["position_teacher_gain"] * r, profile["closing_speed_max"]
-        )
-        return (desired / r.new_tensor(profile["velocity_scale"])).clamp(-0.99, 0.99)
-    if profile["action_mode"] == "acceleration":
-        acc = limit_norm(
-            0.2 * r + 0.75 * (env.target.vel - env.pursuer.vel),
-            profile["acceleration_limit"],
-        )
-        return (acc / profile["acceleration_limit"]).clamp(-0.99, 0.99)
-    # Preserve the verified original PD formula; epsilon only makes atanh finite.
-    from pursuit_rl.simulation.pd_teacher import pd_teacher
-
-    return pd_teacher(env).clamp(-0.999999, 0.999999)
+    desired = env.target.vel + limit_norm(
+        profile["position_teacher_gain"] * r, profile["closing_speed_max"]
+    )
+    return (desired / r.new_tensor(profile["velocity_scale"])).clamp(-0.99, 0.99)

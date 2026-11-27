@@ -1,0 +1,341 @@
+# 课程设计配置。校验入口为 scripts/validate_flight_curriculum.py。
+# levels.overrides 逐档独立覆盖该阶段的 scenario，不继承前一档。
+# validate.cases 中的参数在该档允许范围内固定，其他参数按该档分布采样。
+schema: flight-curriculum-design-v1
+
+simulation:
+  coordinates: NED
+  physics_step_s: 0.001
+  policy_step_s: 0.02
+  arena_half_width_m: 100.0
+  flight_altitude_m: [30.0, 130.0]
+  start_boundary_margin_m: 20.0
+  target_boundary_correction_start_fraction: 0.8
+  report_boundary_intervention: true
+  reject_infeasible_initial_states: true
+
+policy:
+  action: desired_velocity_ned
+  horizontal_speed_norm_limit_mps: 15.0
+  vertical_speed_limit_mps: 5.0
+  target_speed_norm_limit_mps: 7.5
+  target_speed_limit_includes_maneuvers: true
+  observation_layout:
+    - task_type
+    - reference_relative_position_ned
+    - reference_relative_velocity_ned
+    - reference_acceleration_ned
+    - next_waypoint_relative_position_ned
+    - next_waypoint_available
+    - own_velocity_ned
+    - own_rotation_matrix
+    - own_angular_velocity
+    - own_thrust
+    - boundary_margins
+    - remaining_time_fraction
+    - previous_raw_action
+
+initialization:
+  first_stage: random_weights
+  later_stages: previous_passing_checkpoint
+  carry_across_stages: [actor, critic, optimizers]
+
+ppo:
+  parallel_envs: 64
+  rollout_decisions: 256
+  actor_learning_rate: 0.00001
+  critic_learning_rate: 0.0001
+  minibatch_size: 1024
+  update_epochs: 3
+  clip: 0.15
+  target_kl: 0.01
+  discount_time_s: 20.0
+  advantage_time_s: 3.0
+
+progression:
+  start_each_stage_with_evaluation: true
+  skip_levels_already_passed: true
+  carry_within_stage: [actor, critic, optimizers]
+  validate_every_updates: 4
+  consecutive_passing_validations: 2
+  budget_exhaustion: keep_last_passing_checkpoint_and_stop
+  replay_physics_step_fractions:
+    current_stage: 0.70
+    previous_stage: 0.15
+    earlier_milestones: 0.15
+  current_stage_prior_levels_fraction: 0.20
+  unavailable_replay_share: reallocate_to_current_stage
+  replay_anchor_stages: ['01', '06', '08', '10', '11']
+  replay_sampling: collect_fresh_rollouts_with_current_policy
+  update_budget_unit: ppo_updates_per_stage_including_all_levels
+  promotion_requires: [highest_level_gate, stage_validation_cases, replay_regression]
+
+validation:
+  training_seeds: [42, 43, 44]
+  level_seed_sets: [71000, 72000]
+  regression_seed: 81000
+  holdout_seeds: [990000, 991000, 992000]
+  level_episodes_per_case: 32
+  regression_episodes_per_case: 64
+  holdout_episodes_per_case: 128
+  score_per_case: true
+  regression_reference: checkpoint_that_certified_the_replayed_task
+  max_regression_success_drop_pp: 5.0
+  max_regression_error_p95_increase_m: 0.25
+  position_error_p95_window: successful_terminal_dwell
+  time_p90_counts_failures_at_deadline: true
+  report_metrics:
+    hover: [success_rate, position_error_p95_m, recovery_time_s]
+    route: [success_rate, cross_track_error_p95_m, altitude_error_p95_m, terminal_speed_mps]
+    capture: [success_rate, timeout_rate, nearest_distance_m, time_to_capture_or_deadline_p90_s, boundary_intervention_rate]
+
+reward:
+  # 持续项按物理时间积分，进度项按相邻物理步的误差差值计算。
+  scale: 0.1
+  success_bonus: 30.0
+  failure_penalty: 25.0
+  timeout_penalty: 25.0
+  hover: {position_error_cost_per_m_s: 1.0, speed_cost_per_mps_s: 0.25}
+  route: {cross_track_error_cost_per_m_s: 1.0, reference_speed_error_cost_per_mps_s: 0.25, along_route_progress_reward_per_m: 1.0}
+  capture: {distance_reduction_reward_per_m: 1.0, time_cost_per_s: 0.05}
+
+tasks:
+  hover:
+    deadline_s: 15.0
+    dwell_s: 5.0
+    dwell_position_error_m: 0.5
+    dwell_speed_mps: 0.4
+  route:
+    deadline_s: 40.0
+    waypoint_radius_m: 1.0
+    final_speed_mps: 0.6
+    waypoint_order_required: true
+    terminal_dwell_s: 1.0
+    generate_only_feasible_turns: true
+  capture:
+    deadline_s: 40.0
+    success_event: first_entrance_into_simulated_capture_sphere
+    capture_radius_m: 1.0
+    target_acceleration_limit_mps2: 0.0
+    target_start_mode: central_region
+    target_start_half_width_m: 15.0
+    target_start_altitude_m: [65.0, 95.0]
+
+stages:
+  - id: '01'
+    name: 悬停与偏差恢复
+    task: hover
+    max_updates: 16
+    scenario:
+      initial_position_error_m: [0.25, 0.75]
+      initial_speed_mps: [0.0, 0.0]
+    levels:
+      - {id: small_offset, overrides: {}}
+      - {id: larger_offset, overrides: {initial_position_error_m: [0.5, 1.5]}}
+      - {id: moving_start, overrides: {initial_position_error_m: [0.5, 1.5], initial_speed_mps: [0.2, 0.8]}}
+    gate: {min_success_rate: 0.95, max_position_error_p95_m: 0.45}
+
+  - id: '02'
+    name: 直线跟踪与停车
+    task: route
+    max_updates: 20
+    scenario:
+      shape: line
+      length_m: [15.0, 25.0]
+      reference_speed_mps: [2.0, 3.0]
+    levels:
+      - {id: low_speed, overrides: {}}
+      - {id: higher_speed, overrides: {reference_speed_mps: [2.5, 4.5]}}
+    gate: {min_success_rate: 0.95, max_cross_track_error_p95_m: 0.75}
+
+  - id: '03'
+    name: 圆弧与 S 弯
+    task: route
+    max_updates: 20
+    scenario:
+      shape: [arc, s_curve]
+      length_m: [20.0, 35.0]
+      reference_speed_mps: [2.0, 3.0]
+      turn_radius_m: [12.0, 18.0]
+    levels:
+      - {id: wide_bend, overrides: {}}
+      - {id: tighter_bend, overrides: {turn_radius_m: [8.0, 14.0]}}
+    gate: {min_success_rate: 0.90, max_cross_track_error_p95_m: 1.0}
+
+  - id: '04'
+    name: 恒高折线航点
+    task: route
+    max_updates: 20
+    scenario:
+      shape: polyline
+      waypoint_count: [3, 4]
+      segment_length_m: [8.0, 14.0]
+      reference_speed_mps: [2.0, 3.0]
+    levels:
+      - {id: short_route, overrides: {}}
+      - {id: more_waypoints, overrides: {waypoint_count: [4, 5]}}
+    gate: {min_success_rate: 0.95, max_cross_track_error_p95_m: 1.0}
+
+  - id: '05'
+    name: 平滑转弯固定航线
+    task: route
+    max_updates: 20
+    scenario:
+      shape: rounded_polyline
+      waypoint_count: [4, 5]
+      segment_length_m: [10.0, 16.0]
+      turn_radius_m: [6.0, 10.0]
+      reference_speed_mps: [2.5, 4.0]
+    levels:
+      - {id: lower_speed, overrides: {}}
+      - {id: higher_speed, overrides: {reference_speed_mps: [3.5, 5.5]}}
+    gate: {min_success_rate: 0.90, max_cross_track_error_p95_m: 1.0}
+
+  - id: '06'
+    name: 三维航线与升降
+    task: route
+    max_updates: 24
+    scenario:
+      shape: rounded_3d_route
+      waypoint_count: [4, 5]
+      segment_length_m: [12.0, 20.0]
+      turn_radius_m: [8.0, 12.0]
+      reference_speed_mps: [3.0, 5.0]
+      max_leg_altitude_change_m: 3.0
+    levels:
+      - {id: small_altitude_change, overrides: {}}
+      - {id: larger_altitude_change, overrides: {max_leg_altitude_change_m: 6.0}}
+    gate: {min_success_rate: 0.90, max_cross_track_error_p95_m: 1.2, max_altitude_error_p95_m: 0.8}
+
+  - id: '07'
+    name: 固定目标与 2 米球
+    task: capture
+    max_updates: 16
+    scenario:
+      target_modes: [straight]
+      geometry: [random]
+      target_initial_speed_mps: [0.0, 0.0]
+      initial_distance_m: [10.0, 20.0]
+      capture_radius_m: 2.0
+    levels:
+      - {id: near, overrides: {}}
+      - {id: near_to_medium, overrides: {initial_distance_m: [10.0, 30.0]}}
+    gate: {min_success_rate: 0.95}
+
+  - id: '08'
+    name: 固定目标与 1 米球
+    task: capture
+    max_updates: 16
+    scenario:
+      target_modes: [straight]
+      geometry: [random]
+      target_initial_speed_mps: [0.0, 0.0]
+      initial_distance_m: [10.0, 30.0]
+    levels:
+      - {id: intermediate_radius, overrides: {capture_radius_m: 1.5}}
+      - {id: one_meter, overrides: {}}
+    gate: {min_success_rate: 0.95}
+
+  - id: '09'
+    name: 低速同向匀速目标
+    task: capture
+    max_updates: 20
+    scenario:
+      target_modes: [straight]
+      geometry: [overtaking]
+      target_initial_speed_mps: [3.0, 5.0]
+      initial_distance_m: [20.0, 40.0]
+    levels:
+      - {id: slow, overrides: {target_initial_speed_mps: [3.0, 4.0]}}
+      - {id: moderate, overrides: {}}
+    gate: {min_success_rate: 0.90}
+
+  - id: '10'
+    name: 同向目标逐步提速至 7.5 m/s
+    task: capture
+    max_updates: 24
+    scenario:
+      target_modes: [straight]
+      geometry: [overtaking]
+      target_initial_speed_mps: [4.5, 6.0]
+      initial_distance_m: [20.0, 40.0]
+    levels:
+      - {id: moderate_to_fast, overrides: {}}
+      - {id: fast, overrides: {target_initial_speed_mps: [5.5, 7.5]}}
+    validate:
+      cases:
+        - {id: fixed_7_5_mps, level: fast, fixed: {target_initial_speed_mps: 7.5}}
+    gate: {min_success_rate: 0.90, max_time_to_capture_or_deadline_p90_s: 16.0}
+
+  - id: '11'
+    name: 相向和横穿
+    task: capture
+    max_updates: 24
+    scenario:
+      target_modes: [straight]
+      geometry: [head_on, crossing]
+      target_initial_speed_mps: [5.5, 7.5]
+      initial_distance_m: [20.0, 40.0]
+    levels:
+      - {id: variable_speed, overrides: {}}
+      - {id: full_speed, overrides: {target_initial_speed_mps: [7.5, 7.5]}}
+    validate:
+      cases:
+        - {id: head_on, level: full_speed, fixed: {geometry: head_on}}
+        - {id: crossing, level: full_speed, fixed: {geometry: crossing}}
+    gate: {min_success_rate: 0.90}
+
+  - id: '12'
+    name: 低强度随机机动
+    task: capture
+    max_updates: 24
+    scenario:
+      target_modes: [singer, dubins]
+      geometry: [random]
+      target_initial_speed_mps: [5.5, 7.5]
+      initial_distance_m: [20.0, 40.0]
+      target_acceleration_limit_mps2: 0.5
+    levels:
+      - {id: gentle, overrides: {}}
+      - {id: stronger, overrides: {target_acceleration_limit_mps2: 1.0}}
+    validate:
+      cases:
+        - {id: singer, level: stronger, fixed: {target_modes: singer}}
+        - {id: dubins, level: stronger, fixed: {target_modes: dubins}}
+    gate: {min_success_rate: 0.85}
+
+  - id: '13'
+    name: 扩大距离与混合机动
+    task: capture
+    max_updates: 32
+    scenario:
+      deadline_s: 60.0
+      target_modes: [straight, singer, dubins, hybrid]
+      geometry: [random]
+      target_initial_speed_mps: [5.5, 7.5]
+      initial_distance_m: [30.0, 45.0]
+      target_acceleration_limit_mps2: 1.0
+    levels:
+      - {id: mixed_motion, overrides: {}}
+      - {id: longer_distance, overrides: {initial_distance_m: [40.0, 60.0]}}
+      - {id: stronger_maneuvers, overrides: {initial_distance_m: [40.0, 60.0], target_acceleration_limit_mps2: 1.5}}
+    validate:
+      cases:
+        - {id: straight, level: stronger_maneuvers, fixed: {target_modes: straight}}
+        - {id: singer, level: stronger_maneuvers, fixed: {target_modes: singer}}
+        - {id: dubins, level: stronger_maneuvers, fixed: {target_modes: dubins}}
+        - {id: hybrid, level: stronger_maneuvers, fixed: {target_modes: hybrid}}
+    gate: {min_success_rate: 0.85}
+
+  - id: '14'
+    name: 全课程复训和独立终验
+    task: mixed
+    max_updates: 32
+    # 此阶段权重直接分配全部物理步，使用各来源阶段的最高已通过档。
+    physics_step_fractions: {'01': 0.10, '02': 0.08, '06': 0.17, '08': 0.15, '10': 0.12, '11': 0.13, '13': 0.25}
+    gate:
+      reuse_source_stage_gates: true
+      evaluate_all_replay_anchors: true
+      evaluate_heldout_route_layouts: true
+      evaluate_heldout_target_parameters: true
+      use_holdout_for_promotion: false

@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from pursuit_rl.artifacts.io import write_json
 from pursuit_rl.config.challenge import (
     apply_scenario,
     action_envelope,
@@ -14,17 +15,6 @@ from pursuit_rl.config.rescue import rescue_contract
 from pursuit_rl.learning.rescue_checkpoint import load_rescue_checkpoint
 from pursuit_rl.evaluation.rescue import evaluate_rescue
 from pursuit_rl.simulation.rescue_environment import RescueBatch
-
-
-def _write(path, data):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-        encoding="utf8",
-    )
-    temporary.replace(path)
 
 
 def initial_state_digest(report):
@@ -116,7 +106,7 @@ def run_challenge(
                     )
                     + ".json"
                 )
-                _write(out / filename, report)
+                write_json(out / filename, report)
                 reports[controller] = report
                 print(
                     json.dumps(
@@ -188,5 +178,5 @@ def run_challenge(
                 "scope": "Frozen-policy OOD evaluation, not new policy training or multi-training-seed evidence.",
                 "cases": cases,
             }
-            _write(out / "summary.json", result)
+            write_json(out / "summary.json", result)
     return result

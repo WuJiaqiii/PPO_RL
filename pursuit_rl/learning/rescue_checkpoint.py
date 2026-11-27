@@ -7,14 +7,14 @@ import torch
 from pursuit_rl.config.rescue import rescue_contract, rescue_fingerprint
 from pursuit_rl.learning.ppo import AsymmetricPPO
 
-CHECKPOINT_SCHEMA = "pursuit-rescue-checkpoint-v1"
+CHECKPOINT_SCHEMA = "pursuit-velocity-checkpoint-v1"
 
 
 def rescue_model_config(cfg, profile):
     config = copy.deepcopy(cfg["training"])
     dt = cfg["physics"]["dt"] * profile["decision_interval_steps"]
     config.update(
-        action_dim=4 if profile["action_mode"] == "ctbr" else 3,
+        action_dim=3,
         hidden_actor=profile["hidden_actor"],
         hidden_critic=profile["hidden_critic"],
         log_std_init=math.log(profile["initial_action_std"]),
@@ -31,9 +31,6 @@ def rescue_model_config(cfg, profile):
         epochs=profile["ppo_epochs"],
         target_kl=profile["ppo_target_kl"],
         ent_coef=profile["ppo_entropy_coef"],
-        critic_loss="huber",
-        critic_huber_delta=1.0,
-        separate_critic_updates=True,
     )
     return config
 
@@ -77,14 +74,19 @@ def save_rescue_checkpoint(path, model, cfg, profile, progress, origin):
     temporary.replace(path)
 
 
-def load_rescue_checkpoint(path, device=None, expected_contract=None, optimizers=False):
-    saved = torch.load(path, map_location="cpu", weights_only=False)
+def read_checkpoint(path):
+    saved = torch.load(path, map_location="cpu", weights_only=True)
     if not isinstance(saved, dict) or saved.get("schema") != CHECKPOINT_SCHEMA:
-        raise ValueError(
-            "This is not a rescue checkpoint; legacy CTBR networks are incompatible"
-        )
+        raise ValueError(f"Expected a {CHECKPOINT_SCHEMA} checkpoint")
+    return saved
+
+
+def load_rescue_checkpoint(path, device=None, expected_contract=None, optimizers=False):
+    saved = read_checkpoint(path)
     cfg = copy.deepcopy(saved["base_config"])
     profile = copy.deepcopy(saved["rescue_profile"])
+    if profile["action_mode"] != "velocity":
+        raise ValueError("Expected a three-axis velocity policy")
     if saved["fingerprint"] != rescue_fingerprint(cfg, profile):
         raise ValueError("Checkpoint configuration fingerprint mismatch")
     actual = rescue_contract(cfg, profile)

@@ -1,0 +1,6 @@
+extends: s0_capture2m.yaml
+stages:
+  stage0:
+    modes:
+    - dubins
+    max_accel: 2.0

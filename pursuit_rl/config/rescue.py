@@ -1,4 +1,4 @@
-"""Explicit, versioned settings for the new control interfaces; legacy configs stay intact."""
+"""Configuration and contracts for velocity-policy experiments."""
 
 import copy
 import hashlib
@@ -73,11 +73,7 @@ def load_rescue_profile(path, device=None):
         raise ValueError("Unknown rescue settings: " + str(sorted(unknown)))
     profile = copy.deepcopy(DEFAULTS)
     profile.update({k: v for k, v in raw.items() if k != "base_config"})
-    if profile["schema"] != SCHEMA or profile["action_mode"] not in (
-        "velocity",
-        "acceleration",
-        "ctbr",
-    ):
+    if profile["schema"] != SCHEMA or profile["action_mode"] != "velocity":
         raise ValueError("Unknown rescue profile/action encoding")
     for k, default in DEFAULTS.items():
         value = profile[k]
@@ -147,17 +143,8 @@ def load_rescue_profile(path, device=None):
     cfg = load_config(path.parent / raw["base_config"])
     if device is not None:
         cfg["device"] = device
-    cfg["simulation_backend"] = "torch"
     if profile["stage"] >= len(cfg["curriculum"]):
         raise ValueError("Rescue stage is outside the curriculum")
-    cfg["training"]["initial_stage"] = profile["stage"]
-    cfg["training"]["max_stage"] = max(cfg["training"]["max_stage"], profile["stage"])
-    cfg["physics"]["policy_interval_steps"] = profile["decision_interval_steps"]
-    cfg["training"]["num_envs"] = profile["num_envs"]
-    cfg["training"]["gamma"] = math.exp(
-        -cfg["physics"]["dt"] / profile["discount_time_s"]
-    )
-    cfg["training"]["aux_pd_coef"] = 0.0
     if cfg["physics"]["dt"] != 0.001:
         raise ValueError("Rescue physics must run at 1 kHz")
     if profile["tilt_limit_deg"] >= cfg["physics"]["max_tilt_deg"]:
@@ -203,11 +190,7 @@ def rescue_contract(cfg, profile):
 
 
 def rescue_fingerprint(cfg, profile):
-    clean = {
-        k: v
-        for k, v in profile.items()
-        if k != "base_config" and not (k == "require_init_checkpoint" and v is False)
-    }
+    clean = {k: v for k, v in profile.items() if k != "base_config"}
     return hashlib.sha256(
         json.dumps({"base": cfg, "rescue": clean}, sort_keys=True).encode()
     ).hexdigest()

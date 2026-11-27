@@ -4,9 +4,8 @@ import argparse, hashlib, json, subprocess, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import torch
-from pursuit_rl.config.rescue import load_rescue_profile
-from pursuit_rl.training.rescue import write_json
+from pursuit_rl.learning.rescue_checkpoint import read_checkpoint
+from pursuit_rl.artifacts.io import write_json
 
 
 def execute(args, log):
@@ -41,12 +40,12 @@ def main(argv=None):
     project = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--plan", default=str(project / "configs/curriculum_v681/plan.json")
+        "--plan", default=str(project / "configs/rescue/plan.json")
     )
     parser.add_argument(
-        "--baseline-root", default=str(project / "baseline_models/velocity_50hz_2m")
+        "--baseline-root", default=str(project / "runs/baseline/velocity_50hz_2m")
     )
-    parser.add_argument("--out", default=str(project / "runs/v681_curriculum"))
+    parser.add_argument("--out", default=str(project / "runs/velocity_curriculum"))
     parser.add_argument("--seeds", nargs="+", type=int, default=[42])
     parser.add_argument("--phases", nargs="+")
     parser.add_argument("--device", default="cuda")
@@ -124,7 +123,7 @@ def main(argv=None):
                     common + ["--physics-steps", "0", "--init-from", str(parent)],
                     directory / "initialization_console.log",
                 )
-            saved = torch.load(latest, map_location="cpu", weights_only=True)
+            saved = read_checkpoint(latest)
             expected = hashlib.sha256(parent.read_bytes()).hexdigest()
             lineage = saved["progress"].get("parent_checkpoint", {})
             if lineage.get("sha256") != expected:

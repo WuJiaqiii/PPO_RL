@@ -14,6 +14,7 @@ import torch
 import torch.nn.functional as F
 from pursuit_rl.config.rescue import rescue_contract, rescue_fingerprint
 from pursuit_rl.config.challenge import assert_transfer_compatible
+from pursuit_rl.artifacts.io import write_json
 from pursuit_rl.artifacts.provenance import rescue_source_fingerprint
 from pursuit_rl.learning.rescue_checkpoint import (
     new_rescue_model,
@@ -24,13 +25,6 @@ from pursuit_rl.learning.buffers import TensorRolloutBuffer
 from pursuit_rl.evaluation.rescue import evaluate_rescue
 from pursuit_rl.simulation.rescue_environment import RescueBatch
 from pursuit_rl.simulation.rescue_control import reference_action
-
-
-def write_json(path, data):
-    Path(path).write_text(
-        json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-        encoding="utf8",
-    )
 
 
 def emit(out, event, **data):
@@ -429,7 +423,6 @@ def train_rescue(cfg, profile, out, resume=None, init_from=None):
             action_dim=env.action_dim,
             diagnostics={
                 "enabled": True,
-                "save_first_anomaly": True,
                 "value_abs_threshold": 30.0,
                 "target_abs_threshold": 30.0,
                 "advantage_abs_threshold": 30.0,
@@ -438,7 +431,6 @@ def train_rescue(cfg, profile, out, resume=None, init_from=None):
         )
         buffer.physics = copy.deepcopy(cfg["physics"])
         buffer.physics["dt"] = env.decision_dt
-        buffer.action_semantics = profile["action_mode"]
         completed = []
         for tick in range(steps):
             action, raw, logprob, value = model.sample_tensor(obs, priv)
@@ -481,7 +473,7 @@ def train_rescue(cfg, profile, out, resume=None, init_from=None):
         if before is not None:
             before["progress"] = copy.deepcopy(progress)
         try:
-            stats = model.update(buffer, aux_pd_coef=0.0)
+            stats = model.update(buffer)
         except Exception as error:
             save_anomaly(
                 out, model, cfg, profile, progress, buffer, before, error=error

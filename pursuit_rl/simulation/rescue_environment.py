@@ -11,24 +11,25 @@ class RescueBatch:
     def __init__(self, cfg, profile, n=None, seed=None, stage=None, device=None):
         self.cfg = cfg
         self.profile = profile
+        self.dt = cfg["physics"]["dt"]
+        self.gamma_tick = math.exp(-self.dt / profile["discount_time_s"])
         self.env = TorchPursuitBatch(
             cfg,
-            n=n,
+            n=profile["num_envs"] if n is None else n,
             seed=seed,
             stage=profile["stage"] if stage is None else stage,
             randomize=profile["randomize"],
             device=device or cfg["device"],
+            reward_discount=self.gamma_tick,
         )
         self.n = self.env.n
         self.device = self.env.device
-        self.action_dim = 4 if profile["action_mode"] == "ctbr" else 3
+        self.action_dim = 3
         self.memory_start = 32
         self.actor_dim = self.memory_start + self.action_dim
         self.critic_dim = self.actor_dim + 8
         self.interval = profile["decision_interval_steps"]
-        self.dt = cfg["physics"]["dt"]
         self.decision_dt = self.interval * self.dt
-        self.gamma_tick = math.exp(-self.dt / profile["discount_time_s"])
         self.gamma = math.exp(-self.decision_dt / profile["discount_time_s"])
         self.gae_lambda = (
             math.exp(-self.decision_dt / profile["advantage_time_s"]) / self.gamma
@@ -149,9 +150,7 @@ class RescueBatch:
                     boundary & active & (target.max_accel > 0)
                 ).float()
             inner = action_to_ctbr(self.env, action, self.profile)
-            _, r, base_term, base_trunc, _ = self.env.step(
-                inner, observe=False, finite_horizon=True
-            )
+            r, base_term, base_trunc = self.env.step(inner)
             event = self.env.last_event
             done = (base_term | base_trunc) & active
             raw_reward = r - self.profile["timeout_penalty"] * (base_trunc & ~base_term)
