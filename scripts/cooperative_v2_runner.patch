@@ -1,0 +1,56 @@
+--- a/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_curriculum.py
++++ b/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_curriculum.py
+@@ -104,10 +104,21 @@
+             OBS_DIM, OBS_DIM, self.model_config, create_optimizers=False
+         )
+ 
+-    def environment(self, index, count, seed, holdout=False):
++    def environment(
++        self, index, count, seed, holdout=False, use_archived_velocity_scale=False
++    ):
+         stage, level = self.levels[index]
++        profile = self.profile
++        reference_id = level.get("reference_profile")
++        if reference_id and not use_archived_velocity_scale:
++            reference = stage["moving_reference_profiles"][reference_id]
++            scale = reference.get("horizontal_velocity_scale_mps")
++            if scale is not None:
++                profile = dict(
++                    profile, velocity_scale=[scale, scale, profile["velocity_scale"][2]]
++                )
+         return CourseBatch(
+-            self.cfg, self.profile, self.plan, stage, level, count, seed, holdout
++            self.cfg, profile, self.plan, stage, level, count, seed, holdout
+         )
+ 
+     @torch.no_grad()
+@@ -220,10 +231,15 @@
+         }
+ 
+     @torch.no_grad()
+-    def score(self, actor, level, seeds, count, holdout=False):
++    def score(
++        self, actor, level, seeds, count, holdout=False,
++        use_archived_velocity_scale=False,
++    ):
+         rows = []
+         for seed in seeds:
+-            env = self.environment(level, count, seed, holdout)
++            env = self.environment(
++                level, count, seed, holdout, use_archived_velocity_scale
++            )
+             for _ in range(env.steps):
+                 action = (
+                     env.teacher()
+@@ -395,7 +411,10 @@
+     for name, policy in (("student", trained), ("archived", original), ("pd", None)):
+         scores = {}
+         for i, (_, level) in enumerate(c.levels):
+-            summary, cases = c.score(policy, i, seeds, n, holdout=True)
++            summary, cases = c.score(
++                policy, i, seeds, n, holdout=True,
++                use_archived_velocity_scale=name == "archived",
++            )
+             scores[level["id"]] = summary
+             save(out / "holdout_cases" / f"{name}_{level['id']}.json", cases)
+             if name == "student" and (

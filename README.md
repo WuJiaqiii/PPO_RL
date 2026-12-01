@@ -65,3 +65,21 @@ bash scripts/run_curriculum.sh \
 ```
 
 课程汇总写入 `runs/curriculum_precision/curriculum_summary.json`。默认要求当前档和 2 米回归的成功率均至少为 95%，并限制 2 米回归的含超时平均耗时。完成后可在相同的独立评估种子下比较原基线与最终模型，使用 `scripts/rescue.py evaluate --capture-radius 0.5` 统一评估半径。
+
+## 协作飞行 V2
+
+[52 档课程](configs/cooperative_flight_curriculum_v2_3km_30mps.yaml)在 3 km 场地保留原有 29 档，并追加最高参考速度为 30 m/s 的单机航线。高速档为学生和 PD 使用各自配置的水平动作缩放。历史模型的对照评估使用检查点原有的动作缩放。
+
+在仓库根目录运行，需要 Python 3.10 或以上、Git，以及服务器归档中的历史检查点 `runs/route_delay_robustness_20261130/full/retained_policy.pt`。检查点在其他位置时，可以用 `--reference /path/to/retained_policy.pt` 指定同一文件。运行器会核对 YAML 中的 SHA-256。
+
+```bash
+python -m pip install -e .
+
+python -u scripts/run_cooperative_v2.py --smoke \
+  --out runs/cooperative_v2_smoke
+
+python -u scripts/run_cooperative_v2.py --from-scratch --seeds 71 171 271 \
+  --out runs/cooperative_v2_3km_30mps
+```
+
+训练入口使用 CPU，三个种子各自从随机学生权重开始，执行教师示范和学生轨迹重标。历史检查点提供模型参数配置并参加冻结对照。输出目录需为新路径。训练达到阶段预算仍未通过验收时，会保存最后通过的权重并停止该种子的推进。进度见 `summary.json` 和 `seed_*/progress.json`。跑完 52 档的种子会进入独立终验，结果写到 `seed_*/study_results.json`。
