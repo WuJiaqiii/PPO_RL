@@ -1,0 +1,20 @@
+{
+  "schema": "cooperative-complete-curriculum-continuation-v1",
+  "pilot_run": "runs/cooperative_admission_pilot_20261201/full",
+  "pilot_sha256": "0e729c440501b3d8adeb36ea1a4e8df7bbd23a4cfdcd939a7c7df33789353233",
+  "checkpoint_sha256": {
+    "71": "2bd1a64e48bf4269ecce751326c124af6d10c3586294f47b3fd210540a3b5aee",
+    "171": "fde6b6678a5509ceb27da27476c1442168ba4a1284907372627a743094aa3b86",
+    "271": "6804c6509704bb2becaddb05c39ea25faa177439fb6869f7ad27b6bf9549d2ee"
+  },
+  "through_level": "moving_reference_curve_joint",
+  "seeds": [71, 171, 271],
+  "rollout_seed_base": 67400000,
+  "reserve_diagnostic_seeds": [309701, 309702],
+  "holdout_workers": 12,
+  "training_on_failed_entry": {
+    "preceding_level_fraction_of_completed_replay": 0.50,
+    "backoff_start_round": 13,
+    "backoff_supervised_updates_fraction": 0.50
+  }
+}

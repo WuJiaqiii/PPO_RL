@@ -1,0 +1,3829 @@
+{
+  "schema": "cooperative-flight-docs-results-v1",
+  "record_date_asia_shanghai": "2026-12-02",
+  "code_baseline": "b08724c",
+  "documentation_base_commit": "5297259",
+  "configuration_sha256": {
+    "cooperative_flight_curriculum.yaml": "1800ec19048ca061ed87acaae59386e6a97e27459bbaa4a126948f18250871d4",
+    "arena_1km.json": "cfdabb45059caed7f92662d176e59ddf1cc5fdc30e63ad5a85d8147a1706268e",
+    "admission_pilot.json": "ff93cde6012f4739059e3c3b3f513ecb5080814c5b8b94c8341717664d9c4566",
+    "continuation.json": "cf9c61ca3cfc0c4c8719bf666e4f2866c4d5d27922112e459b58c088b37167ca",
+    "frontier_plan.json": "aa3ef350ae839f8369ceabcbcc1e08e72b0832a1c92a9d6bd016cd72f4c0d40f"
+  },
+  "source_snapshot_sha256": "c98f363b1c2d87dacdb8d3db38ee07cd49baaba1c2fbf31c56e054d094e59ce6",
+  "archive_sources": {
+    "arena": {
+      "path": "runs/spacing_arena_1km_20261130/arena_results.json",
+      "sha256": "dcb68efd24eac57c0982536626ae0281c76ae63ee4eaef1c58af4436b1e734e9"
+    },
+    "from_scratch": {
+      "path": "runs/cooperative_from_scratch_20261201_015011/summary.json",
+      "sha256": "9a3e6e19872b759c92a4116b00ea95b4033564b761642651d902d6a07545968a"
+    },
+    "admission": {
+      "path": "runs/cooperative_admission_pilot_20261201/full/pilot_results.json",
+      "sha256": "0e729c440501b3d8adeb36ea1a4e8df7bbd23a4cfdcd939a7c7df33789353233"
+    },
+    "complete": {
+      "path": "runs/cooperative_full_continuation_20261201/full/study_results.json",
+      "sha256": "225f405abcb43052d3b43f4d7021e96aea5dbdbf0bea6f6fdbfa67c68cbf750a"
+    },
+    "frontier": {
+      "path": "runs/final_course_frontier_20261202/full/frontier_results.json",
+      "sha256": "e01d964d99f2b2665edf6653c6ab60916ae40aaa885446f2ee5391a37747ae12"
+    }
+  },
+  "arena": {
+    "plan": {
+      "schema": "scripted-spacing-arena-v1",
+      "square_side_m": 1000,
+      "planned_route_edge_margin_m": 50,
+      "seeds": [
+        308201
+      ],
+      "episodes_per_seed": 8,
+      "cases": [
+        {
+          "scenario": "spacing_steady",
+          "seconds": 26
+        },
+        {
+          "scenario": "spacing_steady",
+          "seconds": 60
+        },
+        {
+          "scenario": "spacing_steady",
+          "seconds": 90
+        },
+        {
+          "scenario": "spacing_3d",
+          "seconds": 60
+        },
+        {
+          "scenario": "wind_delayed",
+          "seconds": 60
+        }
+      ]
+    },
+    "arena_exit_guard_verified": true,
+    "cases": [
+      {
+        "scenario": "spacing_steady",
+        "seconds": 26,
+        "horizontal_length_range_m": [
+          58.85789489746094,
+          70.1773681640625
+        ],
+        "arena_exits": 0,
+        "episodes": 8,
+        "successes": 8,
+        "safety_stops": 0,
+        "band_failures": 0,
+        "path_failures": 0,
+        "minimum_spacing_m": 9.31303882598877,
+        "median_path_error_p95_m": 0.25401636958122253,
+        "median_spacing_mae_m": 0.012939471751451492,
+        "median_in_band_fraction": 1.0,
+        "median_longest_outside_band_s": 0.0
+      },
+      {
+        "scenario": "spacing_steady",
+        "seconds": 60,
+        "horizontal_length_range_m": [
+          135.82589721679688,
+          161.94776916503906
+        ],
+        "arena_exits": 0,
+        "episodes": 8,
+        "successes": 8,
+        "safety_stops": 0,
+        "band_failures": 0,
+        "path_failures": 0,
+        "minimum_spacing_m": 9.31303882598877,
+        "median_path_error_p95_m": 0.2526015639305115,
+        "median_spacing_mae_m": 0.011705245822668076,
+        "median_in_band_fraction": 1.0,
+        "median_longest_outside_band_s": 0.0
+      },
+      {
+        "scenario": "spacing_steady",
+        "seconds": 90,
+        "horizontal_length_range_m": [
+          203.73886108398438,
+          242.92164611816406
+        ],
+        "arena_exits": 0,
+        "episodes": 8,
+        "successes": 8,
+        "safety_stops": 0,
+        "band_failures": 0,
+        "path_failures": 0,
+        "minimum_spacing_m": 9.31303882598877,
+        "median_path_error_p95_m": 0.2529982924461365,
+        "median_spacing_mae_m": 0.011922377161681652,
+        "median_in_band_fraction": 1.0,
+        "median_longest_outside_band_s": 0.0
+      },
+      {
+        "scenario": "spacing_3d",
+        "seconds": 60,
+        "horizontal_length_range_m": [
+          136.87124633789062,
+          161.35464477539062
+        ],
+        "arena_exits": 0,
+        "episodes": 8,
+        "successes": 8,
+        "safety_stops": 0,
+        "band_failures": 0,
+        "path_failures": 0,
+        "minimum_spacing_m": 9.31303882598877,
+        "median_path_error_p95_m": 0.2640567421913147,
+        "median_spacing_mae_m": 0.049263909459114075,
+        "median_in_band_fraction": 1.0,
+        "median_longest_outside_band_s": 0.0
+      },
+      {
+        "scenario": "wind_delayed",
+        "seconds": 60,
+        "horizontal_length_range_m": [
+          126.68241882324219,
+          160.50848388671875
+        ],
+        "arena_exits": 0,
+        "episodes": 8,
+        "successes": 8,
+        "safety_stops": 0,
+        "band_failures": 0,
+        "path_failures": 0,
+        "minimum_spacing_m": 9.122066497802734,
+        "median_path_error_p95_m": 0.5216509103775024,
+        "median_spacing_mae_m": 0.20616193115711212,
+        "median_in_band_fraction": 1.0,
+        "median_longest_outside_band_s": 0.0
+      }
+    ]
+  },
+  "from_scratch": {
+    "run": "runs/cooperative_from_scratch_20261201_015011",
+    "launch": {
+      "mode": "from_scratch",
+      "seeds": [
+        71,
+        171,
+        271
+      ],
+      "config_sha256": "1800ec19048ca061ed87acaae59386e6a97e27459bbaa4a126948f18250871d4",
+      "student_initialization": "random",
+      "training_method": "teacher_supervision_and_student_rollout_relabeling",
+      "archived_replay_label_source": "pd_teacher",
+      "regression_anchors_during_training": "accepted_levels_of_current_chain"
+    },
+    "independent_holdout_completed": false,
+    "old_course_median_p95_limit_m": 0.04,
+    "seeds": [
+      {
+        "seed": 71,
+        "summary": {
+          "status": "stopped_at_gate",
+          "accepted_level_count": 8,
+          "blocked_level": "pace_joint",
+          "certified": null,
+          "exit_code": 0
+        },
+        "blocked_level_checks": [
+          {
+            "round": 6,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.0024515092372894287,
+            "regressions": [],
+            "consecutive_passes": 1
+          },
+          {
+            "round": 12,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.0620560348033905,
+            "regressions": [
+              "pace_delay"
+            ],
+            "consecutive_passes": 0
+          },
+          {
+            "round": 18,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.00881253182888031,
+            "regressions": [],
+            "consecutive_passes": 1
+          },
+          {
+            "round": 24,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.058916687965393066,
+            "regressions": [
+              "pace_delay"
+            ],
+            "consecutive_passes": 0
+          }
+        ],
+        "frozen_development_check": {
+          "seed": 71,
+          "checkpoint": "seed_71/last_accepted.pt",
+          "checkpoint_sha256": "d933130973049ba4b8f940f0edf80db4fc5f5c4bd10b52a3dba3d63b7db5dfa3",
+          "last_accepted_level": "pace_delay",
+          "last_accepted_score": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.388504758477211,
+            "worst_decile_mean_path_error_p95_m": 0.5460774898529053
+          },
+          "blocked_level": "pace_joint",
+          "blocked_level_score_without_training": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3957798629999161,
+            "worst_decile_mean_path_error_p95_m": 0.5485311661447797
+          }
+        }
+      },
+      {
+        "seed": 171,
+        "summary": {
+          "status": "stopped_at_gate",
+          "accepted_level_count": 8,
+          "blocked_level": "pace_joint",
+          "certified": null,
+          "exit_code": 0
+        },
+        "blocked_level_checks": [
+          {
+            "round": 6,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.009804800152778625,
+            "regressions": [],
+            "consecutive_passes": 1
+          },
+          {
+            "round": 12,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.07408381998538971,
+            "regressions": [
+              "pace_delay"
+            ],
+            "consecutive_passes": 0
+          },
+          {
+            "round": 18,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.013667836785316467,
+            "regressions": [],
+            "consecutive_passes": 1
+          },
+          {
+            "round": 24,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.06376701593399048,
+            "regressions": [
+              "pace_delay"
+            ],
+            "consecutive_passes": 0
+          }
+        ],
+        "frozen_development_check": {
+          "seed": 171,
+          "checkpoint": "seed_171/last_accepted.pt",
+          "checkpoint_sha256": "3b56cf3532dc4075942f0cbac63f209c44b09ba518c71bba0c981793fdf294e2",
+          "last_accepted_level": "pace_delay",
+          "last_accepted_score": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.38846243917942047,
+            "worst_decile_mean_path_error_p95_m": 0.5384171094213214
+          },
+          "blocked_level": "pace_joint",
+          "blocked_level_score_without_training": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3921678364276886,
+            "worst_decile_mean_path_error_p95_m": 0.5423617788723537
+          }
+        }
+      },
+      {
+        "seed": 271,
+        "summary": {
+          "status": "stopped_at_gate",
+          "accepted_level_count": 4,
+          "blocked_level": "line_joint",
+          "certified": null,
+          "exit_code": 0
+        },
+        "blocked_level_checks": [
+          {
+            "round": 6,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.0036945343017578125,
+            "regressions": [],
+            "consecutive_passes": 1
+          },
+          {
+            "round": 12,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.053597256541252136,
+            "regressions": [
+              "line_delay"
+            ],
+            "consecutive_passes": 0
+          },
+          {
+            "round": 18,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.00516124814748764,
+            "regressions": [],
+            "consecutive_passes": 1
+          },
+          {
+            "round": 24,
+            "blocked_level_successes": 64,
+            "blocked_level_episode_count": 64,
+            "old_level_p95_increase_m": 0.06473992764949799,
+            "regressions": [
+              "line_delay"
+            ],
+            "consecutive_passes": 0
+          }
+        ],
+        "frozen_development_check": {
+          "seed": 271,
+          "checkpoint": "seed_271/last_accepted.pt",
+          "checkpoint_sha256": "24f38cd35e4e677bb6af608556a844b29281369fd5f93499843fcc3229430c6f",
+          "last_accepted_level": "line_delay",
+          "last_accepted_score": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.23392242193222046,
+            "worst_decile_mean_path_error_p95_m": 0.42766305804252625
+          },
+          "blocked_level": "line_joint",
+          "blocked_level_score_without_training": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2589294761419296,
+            "worst_decile_mean_path_error_p95_m": 0.4258358563695635
+          }
+        }
+      }
+    ]
+  },
+  "frozen_checkpoint_diagnostic": {
+    "run": "runs/cooperative_from_scratch_20261201_015011",
+    "purpose": "frozen policies on a separate diagnostic split",
+    "probe_seeds": [
+      309301,
+      309302
+    ],
+    "results": [
+      {
+        "training_seed": 71,
+        "frozen_checkpoint_sha256": "d933130973049ba4b8f940f0edf80db4fc5f5c4bd10b52a3dba3d63b7db5dfa3",
+        "accepted_level": "pace_delay",
+        "blocked_level": "pace_joint",
+        "probe": {
+          "pace_delay": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.39883051812648773,
+            "worst_decile_mean_path_error_p95_m": 0.5643642544746399
+          },
+          "pace_joint": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3966677784919739,
+            "worst_decile_mean_path_error_p95_m": 0.5602243712970189
+          }
+        }
+      },
+      {
+        "training_seed": 171,
+        "frozen_checkpoint_sha256": "3b56cf3532dc4075942f0cbac63f209c44b09ba518c71bba0c981793fdf294e2",
+        "accepted_level": "pace_delay",
+        "blocked_level": "pace_joint",
+        "probe": {
+          "pace_delay": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.39689187705516815,
+            "worst_decile_mean_path_error_p95_m": 0.5611529179981777
+          },
+          "pace_joint": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.40519459545612335,
+            "worst_decile_mean_path_error_p95_m": 0.556650698184967
+          }
+        }
+      },
+      {
+        "training_seed": 271,
+        "frozen_checkpoint_sha256": "24f38cd35e4e677bb6af608556a844b29281369fd5f93499843fcc3229430c6f",
+        "accepted_level": "line_delay",
+        "blocked_level": "line_joint",
+        "probe": {
+          "line_delay": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.25695694983005524,
+            "worst_decile_mean_path_error_p95_m": 0.4355743059090206
+          },
+          "line_joint": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2582741528749466,
+            "worst_decile_mean_path_error_p95_m": 0.43873961908476694
+          }
+        }
+      }
+    ]
+  },
+  "admission_pilot": {
+    "plan": {
+      "schema": "cooperative-frozen-admission-pilot-v1",
+      "source_run": "runs/cooperative_from_scratch_20261201_015011",
+      "curriculum_bundle": "runs/cooperative_curriculum_runner_20261201/bundle",
+      "through_level": "turns_joint",
+      "seeds": [
+        71,
+        171,
+        271
+      ],
+      "confirmation_seeds": [
+        309501,
+        309502
+      ],
+      "probe_seeds": [
+        309601,
+        309602
+      ],
+      "previous_diagnostic_seeds": [
+        309301,
+        309302
+      ],
+      "rollout_seed_base": 36800000,
+      "source_config_sha256": "1800ec19048ca061ed87acaae59386e6a97e27459bbaa4a126948f18250871d4",
+      "checkpoint_sha256": {
+        "71": "d933130973049ba4b8f940f0edf80db4fc5f5c4bd10b52a3dba3d63b7db5dfa3",
+        "171": "3b56cf3532dc4075942f0cbac63f209c44b09ba518c71bba0c981793fdf294e2",
+        "271": "24f38cd35e4e677bb6af608556a844b29281369fd5f93499843fcc3229430c6f"
+      }
+    },
+    "elapsed_seconds": 829.607745,
+    "records": [
+      {
+        "seed": 71,
+        "status": "pilot_target_reached",
+        "resumed_checkpoint_sha256": "d933130973049ba4b8f940f0edf80db4fc5f5c4bd10b52a3dba3d63b7db5dfa3",
+        "starting_accepted_count": 8,
+        "target_accepted_count": 13,
+        "accepted_level_count": 13,
+        "started_utc": "2026-12-01T09:08:10.885281+00:00",
+        "training_rounds": 0,
+        "frozen_admissions": 5,
+        "weights_changed_from_resume": false,
+        "retained_policy_sha256": "2bd1a64e48bf4269ecce751326c124af6d10c3586294f47b3fd210540a3b5aee",
+        "probe": "completed",
+        "finished_utc": "2026-12-01T09:19:22.305725+00:00",
+        "probe_results": {
+          "pace_delay": {
+            "starting": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.3933833986520767,
+              "worst_decile_mean_path_error_p95_m": 0.5578808188438416
+            },
+            "retained": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.3933833986520767,
+              "worst_decile_mean_path_error_p95_m": 0.5578808188438416
+            },
+            "retained_current_gate": true
+          },
+          "pace_joint": {
+            "starting": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.38649454712867737,
+              "worst_decile_mean_path_error_p95_m": 0.5193166307040623
+            },
+            "retained": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.38649454712867737,
+              "worst_decile_mean_path_error_p95_m": 0.5193166307040623
+            },
+            "retained_current_gate": true
+          },
+          "turns_joint": {
+            "starting": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.40081559121608734,
+              "worst_decile_mean_path_error_p95_m": 0.5226227130208697
+            },
+            "retained": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.40081559121608734,
+              "worst_decile_mean_path_error_p95_m": 0.5226227130208697
+            },
+            "retained_current_gate": true
+          }
+        }
+      },
+      {
+        "seed": 171,
+        "status": "pilot_target_reached",
+        "resumed_checkpoint_sha256": "3b56cf3532dc4075942f0cbac63f209c44b09ba518c71bba0c981793fdf294e2",
+        "starting_accepted_count": 8,
+        "target_accepted_count": 13,
+        "accepted_level_count": 13,
+        "started_utc": "2026-12-01T09:08:10.878182+00:00",
+        "training_rounds": 0,
+        "frozen_admissions": 5,
+        "weights_changed_from_resume": false,
+        "retained_policy_sha256": "fde6b6678a5509ceb27da27476c1442168ba4a1284907372627a743094aa3b86",
+        "probe": "completed",
+        "finished_utc": "2026-12-01T09:19:23.367454+00:00",
+        "probe_results": {
+          "pace_delay": {
+            "starting": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.3931175023317337,
+              "worst_decile_mean_path_error_p95_m": 0.5446610876492092
+            },
+            "retained": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.3931175023317337,
+              "worst_decile_mean_path_error_p95_m": 0.5446610876492092
+            },
+            "retained_current_gate": true
+          },
+          "pace_joint": {
+            "starting": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.38247011601924896,
+              "worst_decile_mean_path_error_p95_m": 0.5093829418931689
+            },
+            "retained": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.38247011601924896,
+              "worst_decile_mean_path_error_p95_m": 0.5093829418931689
+            },
+            "retained_current_gate": true
+          },
+          "turns_joint": {
+            "starting": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.40595272183418274,
+              "worst_decile_mean_path_error_p95_m": 0.5205737224646977
+            },
+            "retained": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.40595272183418274,
+              "worst_decile_mean_path_error_p95_m": 0.5205737224646977
+            },
+            "retained_current_gate": true
+          }
+        }
+      },
+      {
+        "seed": 271,
+        "status": "pilot_target_reached",
+        "resumed_checkpoint_sha256": "24f38cd35e4e677bb6af608556a844b29281369fd5f93499843fcc3229430c6f",
+        "starting_accepted_count": 4,
+        "target_accepted_count": 13,
+        "accepted_level_count": 13,
+        "started_utc": "2026-12-01T09:08:10.883096+00:00",
+        "training_rounds": 0,
+        "frozen_admissions": 9,
+        "weights_changed_from_resume": false,
+        "retained_policy_sha256": "6804c6509704bb2becaddb05c39ea25faa177439fb6869f7ad27b6bf9549d2ee",
+        "probe": "completed",
+        "finished_utc": "2026-12-01T09:21:59.646316+00:00",
+        "probe_results": {
+          "line_delay": {
+            "starting": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.2536727786064148,
+              "worst_decile_mean_path_error_p95_m": 0.43910159383501324
+            },
+            "retained": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.2536727786064148,
+              "worst_decile_mean_path_error_p95_m": 0.43910159383501324
+            },
+            "retained_current_gate": true
+          },
+          "line_joint": {
+            "starting": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.2651854157447815,
+              "worst_decile_mean_path_error_p95_m": 0.441317332642419
+            },
+            "retained": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.2651854157447815,
+              "worst_decile_mean_path_error_p95_m": 0.441317332642419
+            },
+            "retained_current_gate": true
+          },
+          "turns_joint": {
+            "starting": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.38558343052864075,
+              "worst_decile_mean_path_error_p95_m": 0.5108203249318259
+            },
+            "retained": {
+              "episodes": 64,
+              "successes": 64,
+              "boundary_exits": 0,
+              "spacing_safety_stops": 0,
+              "median_fraction_in_spacing_band": 1.0,
+              "median_path_error_p95_m": 0.38558343052864075,
+              "worst_decile_mean_path_error_p95_m": 0.5108203249318259
+            },
+            "retained_current_gate": true
+          }
+        }
+      }
+    ]
+  },
+  "complete_curriculum": {
+    "elapsed_seconds": 4027.923179,
+    "holdout_seeds": [
+      309201,
+      309202,
+      309203,
+      309204
+    ],
+    "course_counts": {
+      "pd": {
+        "steady_line": {
+          "successes": 640,
+          "episodes": 640,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "pace_pause": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "turns_altitude": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "unseen_routes": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "fixed_rendezvous": {
+          "successes": 768,
+          "episodes": 768,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "time_indexed_route_tracking": {
+          "successes": 768,
+          "episodes": 768,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        }
+      },
+      "archived": {
+        "steady_line": {
+          "successes": 640,
+          "episodes": 640,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "pace_pause": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "turns_altitude": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "unseen_routes": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "fixed_rendezvous": {
+          "successes": 768,
+          "episodes": 768,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "time_indexed_route_tracking": {
+          "successes": 768,
+          "episodes": 768,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        }
+      },
+      "student_71": {
+        "steady_line": {
+          "successes": 640,
+          "episodes": 640,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "pace_pause": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "turns_altitude": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "unseen_routes": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "fixed_rendezvous": {
+          "successes": 768,
+          "episodes": 768,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "time_indexed_route_tracking": {
+          "successes": 768,
+          "episodes": 768,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        }
+      },
+      "student_171": {
+        "steady_line": {
+          "successes": 640,
+          "episodes": 640,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "pace_pause": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "turns_altitude": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "unseen_routes": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "fixed_rendezvous": {
+          "successes": 768,
+          "episodes": 768,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "time_indexed_route_tracking": {
+          "successes": 768,
+          "episodes": 768,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        }
+      },
+      "student_271": {
+        "steady_line": {
+          "successes": 640,
+          "episodes": 640,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "pace_pause": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "turns_altitude": {
+          "successes": 512,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "unseen_routes": {
+          "successes": 510,
+          "episodes": 512,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "fixed_rendezvous": {
+          "successes": 768,
+          "episodes": 768,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        },
+        "time_indexed_route_tracking": {
+          "successes": 768,
+          "episodes": 768,
+          "boundary_exits": 0,
+          "spacing_safety_stops": 0
+        }
+      }
+    },
+    "training": [
+      {
+        "seed": 71,
+        "status": "pilot_target_reached",
+        "resumed_checkpoint_sha256": "2bd1a64e48bf4269ecce751326c124af6d10c3586294f47b3fd210540a3b5aee",
+        "starting_accepted_count": 13,
+        "target_accepted_count": 29,
+        "accepted_level_count": 29,
+        "started_utc": "2026-12-01T13:14:23.024983+00:00",
+        "training_rounds": 0,
+        "frozen_admissions": 16,
+        "weights_changed_from_resume": false,
+        "retained_policy_sha256": "2320bdfe22158bacce74ecb50e73b186b4e52a0dc8309f7b65f5cd1db3b4fc64",
+        "probe": "deferred_to_independent_holdout",
+        "finished_utc": "2026-12-01T13:49:08.673182+00:00"
+      },
+      {
+        "seed": 171,
+        "status": "pilot_target_reached",
+        "resumed_checkpoint_sha256": "fde6b6678a5509ceb27da27476c1442168ba4a1284907372627a743094aa3b86",
+        "starting_accepted_count": 13,
+        "target_accepted_count": 29,
+        "accepted_level_count": 29,
+        "started_utc": "2026-12-01T13:14:23.017125+00:00",
+        "training_rounds": 0,
+        "frozen_admissions": 16,
+        "weights_changed_from_resume": false,
+        "retained_policy_sha256": "42ee7ccd9aefce9a69afc4b2dd39af060a23270bffca7be4d290a3bb8bb1e49c",
+        "probe": "deferred_to_independent_holdout",
+        "finished_utc": "2026-12-01T13:49:02.958870+00:00"
+      },
+      {
+        "seed": 271,
+        "status": "pilot_target_reached",
+        "resumed_checkpoint_sha256": "6804c6509704bb2becaddb05c39ea25faa177439fb6869f7ad27b6bf9549d2ee",
+        "starting_accepted_count": 13,
+        "target_accepted_count": 29,
+        "accepted_level_count": 29,
+        "started_utc": "2026-12-01T13:14:23.026837+00:00",
+        "training_rounds": 0,
+        "frozen_admissions": 16,
+        "weights_changed_from_resume": false,
+        "retained_policy_sha256": "6d1c6a903d7b27e74f7f66a924b8f693444bf65c55b246c91d6b02c8c61d9da9",
+        "probe": "deferred_to_independent_holdout",
+        "finished_utc": "2026-12-01T13:48:55.548485+00:00"
+      }
+    ],
+    "locked_models": {
+      "pd": {},
+      "archived": {
+        "path": "runs/route_delay_robustness_20261130/full/retained_policy.pt",
+        "sha256": "726bfb3ff31e2387a52b66eb56e0a09409aa3d8f825300bf1aa2f52f95d21792"
+      },
+      "student_71": {
+        "path": "runs/cooperative_full_continuation_20261201/full/seed_71/retained_policy.pt",
+        "sha256": "2320bdfe22158bacce74ecb50e73b186b4e52a0dc8309f7b65f5cd1db3b4fc64",
+        "seed": 71
+      },
+      "student_171": {
+        "path": "runs/cooperative_full_continuation_20261201/full/seed_171/retained_policy.pt",
+        "sha256": "42ee7ccd9aefce9a69afc4b2dd39af060a23270bffca7be4d290a3bb8bb1e49c",
+        "seed": 171
+      },
+      "student_271": {
+        "path": "runs/cooperative_full_continuation_20261201/full/seed_271/retained_policy.pt",
+        "sha256": "6d1c6a903d7b27e74f7f66a924b8f693444bf65c55b246c91d6b02c8c61d9da9",
+        "seed": 271
+      }
+    },
+    "gates": {
+      "student_71": {
+        "certified": false,
+        "failing_levels": [],
+        "archived_regressions": [
+          "route_gust/flight",
+          "spacing_legacy_gust/flight",
+          "wind_extreme/flight"
+        ]
+      },
+      "student_171": {
+        "certified": false,
+        "failing_levels": [],
+        "archived_regressions": [
+          "route_gust/flight",
+          "spacing_legacy_gust/flight",
+          "wind_extreme/flight"
+        ]
+      },
+      "student_271": {
+        "certified": false,
+        "failing_levels": [],
+        "archived_regressions": [
+          "route_gust/flight",
+          "spacing_legacy_gust/flight",
+          "wind_extreme/flight"
+        ]
+      }
+    },
+    "retained": [
+      "archived"
+    ],
+    "holdout": {
+      "pd": {
+        "new_courses": {
+          "line_short_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.22803165763616562,
+            "worst_decile_mean_path_error_p95_m": 0.40861663910058826
+          },
+          "line_sustained_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.22803165763616562,
+            "worst_decile_mean_path_error_p95_m": 0.40861663910058826
+          },
+          "line_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2286176234483719,
+            "worst_decile_mean_path_error_p95_m": 0.40967957102335417
+          },
+          "line_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2624751627445221,
+            "worst_decile_mean_path_error_p95_m": 0.4286257510001843
+          },
+          "line_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2783135026693344,
+            "worst_decile_mean_path_error_p95_m": 0.4292994508376488
+          },
+          "pace_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.29464276134967804,
+            "worst_decile_mean_path_error_p95_m": 0.4771390098791856
+          },
+          "pace_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.31415820121765137,
+            "worst_decile_mean_path_error_p95_m": 0.4829265452348269
+          },
+          "pace_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.39914390444755554,
+            "worst_decile_mean_path_error_p95_m": 0.5428595542907715
+          },
+          "pace_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3913349360227585,
+            "worst_decile_mean_path_error_p95_m": 0.5481632856222299
+          },
+          "turns_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.23201915621757507,
+            "worst_decile_mean_path_error_p95_m": 0.4105415321313418
+          },
+          "turns_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.36179855465888977,
+            "worst_decile_mean_path_error_p95_m": 0.519753669316952
+          },
+          "turns_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3840001970529556,
+            "worst_decile_mean_path_error_p95_m": 0.5176742099798642
+          },
+          "turns_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.4118308573961258,
+            "worst_decile_mean_path_error_p95_m": 0.5499568581581116
+          },
+          "unseen_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2863432615995407,
+            "worst_decile_mean_path_error_p95_m": 0.47766295533913833
+          },
+          "unseen_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.5088278353214264,
+            "worst_decile_mean_path_error_p95_m": 0.6732318172088037
+          },
+          "unseen_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.47827354073524475,
+            "worst_decile_mean_path_error_p95_m": 0.6228397580293509
+          },
+          "unseen_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.5862334370613098,
+            "worst_decile_mean_path_error_p95_m": 0.7151491733697745
+          },
+          "rendezvous_near_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 20.04,
+            "median_terminal_speed_mps": 2.206446409225464,
+            "mean_time_with_timeouts_s": 20.89609375
+          },
+          "rendezvous_medium_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 45.32000000000001,
+            "median_terminal_speed_mps": 2.2113252878189087,
+            "mean_time_with_timeouts_s": 46.58593750000001
+          },
+          "rendezvous_far_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.18,
+            "median_terminal_speed_mps": 2.2050474882125854,
+            "mean_time_with_timeouts_s": 84.14421875
+          },
+          "rendezvous_far_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.18,
+            "median_terminal_speed_mps": 2.168184518814087,
+            "mean_time_with_timeouts_s": 84.17265624999997
+          },
+          "rendezvous_far_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.02000000000001,
+            "median_terminal_speed_mps": 2.5832011699676514,
+            "mean_time_with_timeouts_s": 83.99765625000005
+          },
+          "rendezvous_far_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.05,
+            "median_terminal_speed_mps": 2.5609666109085083,
+            "mean_time_with_timeouts_s": 84.02093750000002
+          },
+          "moving_reference_straight": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.2271256297826767,
+            "worst_decile_mean_path_error_p95_m": 0.4082661752517407
+          },
+          "moving_reference_variable": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.22670143842697144,
+            "worst_decile_mean_path_error_p95_m": 0.40834421377915603
+          },
+          "moving_reference_curve": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.2288069948554039,
+            "worst_decile_mean_path_error_p95_m": 0.409788049184359
+          },
+          "moving_reference_curve_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.2783942371606827,
+            "worst_decile_mean_path_error_p95_m": 0.4325345685848823
+          },
+          "moving_reference_curve_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3741825968027115,
+            "worst_decile_mean_path_error_p95_m": 0.5093341790712796
+          },
+          "moving_reference_curve_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3978387862443924,
+            "worst_decile_mean_path_error_p95_m": 0.529693067073822
+          }
+        },
+        "archived_courses": {
+          "basic": {
+            "hover": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.02494633011519909,
+              "median_position_p95_m": 0.24105072021484375,
+              "median_parking_error_m": 0.24105072021484375,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            },
+            "line_stop": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.017728054895997047,
+              "median_position_p95_m": 0.2332850992679596,
+              "median_parking_error_m": 0.20261332392692566,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            },
+            "arc_stop": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.12093310058116913,
+              "median_position_p95_m": 0.2675403952598572,
+              "median_parking_error_m": 0.21999198198318481,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            }
+          },
+          "route_gust": {
+            "flight": {
+              "episodes": 128,
+              "successes": 120,
+              "median_cross_track_p95_m": 0.23557522892951965,
+              "median_position_p95_m": 0.405589759349823,
+              "median_parking_error_m": 0.31268468499183655,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 8,
+                "parking_speed": 0
+              }
+            }
+          },
+          "spacing_legacy_gust": {
+            "flight": {
+              "episodes": 128,
+              "successes": 128,
+              "safety_stops": 0,
+              "band_failures": 0,
+              "path_failures": 0,
+              "minimum_spacing_m": 8.871857643127441,
+              "median_path_error_p95_m": 0.3615531921386719,
+              "median_spacing_mae_m": 0.12110522389411926,
+              "median_in_band_fraction": 1.0,
+              "median_longest_outside_band_s": 0.0
+            }
+          },
+          "wind_extreme": {
+            "flight": {
+              "episodes": 128,
+              "successes": 15,
+              "safety_stops": 0,
+              "band_failures": 0,
+              "path_failures": 113,
+              "minimum_spacing_m": 8.335373878479004,
+              "median_path_error_p95_m": 1.2366111278533936,
+              "median_spacing_mae_m": 0.5416504144668579,
+              "median_in_band_fraction": 1.0,
+              "median_longest_outside_band_s": 0.0
+            }
+          }
+        }
+      },
+      "archived": {
+        "new_courses": {
+          "line_short_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2345796376466751,
+            "worst_decile_mean_path_error_p95_m": 0.41794081605397737
+          },
+          "line_sustained_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2345796376466751,
+            "worst_decile_mean_path_error_p95_m": 0.41794081605397737
+          },
+          "line_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2352340668439865,
+            "worst_decile_mean_path_error_p95_m": 0.41796963948469895
+          },
+          "line_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.26207318902015686,
+            "worst_decile_mean_path_error_p95_m": 0.4337551800104288
+          },
+          "line_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.26917344331741333,
+            "worst_decile_mean_path_error_p95_m": 0.43390344885679394
+          },
+          "pace_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.29295578598976135,
+            "worst_decile_mean_path_error_p95_m": 0.48310618904920727
+          },
+          "pace_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2972940504550934,
+            "worst_decile_mean_path_error_p95_m": 0.48243683805832493
+          },
+          "pace_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.38114167749881744,
+            "worst_decile_mean_path_error_p95_m": 0.5452960225252005
+          },
+          "pace_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3726896494626999,
+            "worst_decile_mean_path_error_p95_m": 0.5436189862398001
+          },
+          "turns_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.24376112967729568,
+            "worst_decile_mean_path_error_p95_m": 0.4163468319636125
+          },
+          "turns_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2685527205467224,
+            "worst_decile_mean_path_error_p95_m": 0.4381509950527778
+          },
+          "turns_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.35822126269340515,
+            "worst_decile_mean_path_error_p95_m": 0.5045739068434789
+          },
+          "turns_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3637041300535202,
+            "worst_decile_mean_path_error_p95_m": 0.5123713750105637
+          },
+          "unseen_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.28137852251529694,
+            "worst_decile_mean_path_error_p95_m": 0.46773142310289234
+          },
+          "unseen_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3324628174304962,
+            "worst_decile_mean_path_error_p95_m": 0.49136971968870896
+          },
+          "unseen_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.4555525779724121,
+            "worst_decile_mean_path_error_p95_m": 0.6010810962090125
+          },
+          "unseen_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.49029576778411865,
+            "worst_decile_mean_path_error_p95_m": 0.625521930364462
+          },
+          "rendezvous_near_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 20.08,
+            "median_terminal_speed_mps": 2.165940761566162,
+            "mean_time_with_timeouts_s": 20.936406250000005
+          },
+          "rendezvous_medium_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 45.35,
+            "median_terminal_speed_mps": 2.1616344451904297,
+            "mean_time_with_timeouts_s": 46.62562500000002
+          },
+          "rendezvous_far_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.22,
+            "median_terminal_speed_mps": 2.1680487394332886,
+            "mean_time_with_timeouts_s": 84.18390625000008
+          },
+          "rendezvous_far_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.22,
+            "median_terminal_speed_mps": 2.1614925861358643,
+            "mean_time_with_timeouts_s": 84.19250000000007
+          },
+          "rendezvous_far_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.05,
+            "median_terminal_speed_mps": 2.4656121730804443,
+            "mean_time_with_timeouts_s": 84.03906250000001
+          },
+          "rendezvous_far_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.08000000000001,
+            "median_terminal_speed_mps": 2.4815162420272827,
+            "mean_time_with_timeouts_s": 84.04640625000002
+          },
+          "moving_reference_straight": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.23336393386125565,
+            "worst_decile_mean_path_error_p95_m": 0.4147008772079761
+          },
+          "moving_reference_variable": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.23274105042219162,
+            "worst_decile_mean_path_error_p95_m": 0.4144119597398318
+          },
+          "moving_reference_curve": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.23448830842971802,
+            "worst_decile_mean_path_error_p95_m": 0.4150027288840367
+          },
+          "moving_reference_curve_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.2496994212269783,
+            "worst_decile_mean_path_error_p95_m": 0.41766770298664385
+          },
+          "moving_reference_curve_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3552315682172775,
+            "worst_decile_mean_path_error_p95_m": 0.49752025650097775
+          },
+          "moving_reference_curve_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.36002106964588165,
+            "worst_decile_mean_path_error_p95_m": 0.5075460236806136
+          }
+        },
+        "archived_courses": {
+          "basic": {
+            "hover": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.03914617374539375,
+              "median_position_p95_m": 0.254375159740448,
+              "median_parking_error_m": 0.2544172406196594,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            },
+            "line_stop": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.03158515319228172,
+              "median_position_p95_m": 0.24490734934806824,
+              "median_parking_error_m": 0.2123337984085083,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            },
+            "arc_stop": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.10335083305835724,
+              "median_position_p95_m": 0.2767139673233032,
+              "median_parking_error_m": 0.23103730380535126,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            }
+          },
+          "route_gust": {
+            "flight": {
+              "episodes": 128,
+              "successes": 125,
+              "median_cross_track_p95_m": 0.17740756273269653,
+              "median_position_p95_m": 0.36253786087036133,
+              "median_parking_error_m": 0.2920711040496826,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 2,
+                "parking_speed": 1
+              }
+            }
+          },
+          "spacing_legacy_gust": {
+            "flight": {
+              "episodes": 128,
+              "successes": 128,
+              "safety_stops": 0,
+              "band_failures": 0,
+              "path_failures": 0,
+              "minimum_spacing_m": 8.903571128845215,
+              "median_path_error_p95_m": 0.3030897080898285,
+              "median_spacing_mae_m": 0.11126004904508591,
+              "median_in_band_fraction": 1.0,
+              "median_longest_outside_band_s": 0.0
+            }
+          },
+          "wind_extreme": {
+            "flight": {
+              "episodes": 128,
+              "successes": 121,
+              "safety_stops": 0,
+              "band_failures": 0,
+              "path_failures": 7,
+              "minimum_spacing_m": 8.922905921936035,
+              "median_path_error_p95_m": 0.689277708530426,
+              "median_spacing_mae_m": 0.30729490518569946,
+              "median_in_band_fraction": 1.0,
+              "median_longest_outside_band_s": 0.0
+            }
+          }
+        }
+      },
+      "student_71": {
+        "new_courses": {
+          "line_short_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.22375092655420303,
+            "worst_decile_mean_path_error_p95_m": 0.4048572228505061
+          },
+          "line_sustained_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.22375092655420303,
+            "worst_decile_mean_path_error_p95_m": 0.4048572228505061
+          },
+          "line_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2255336493253708,
+            "worst_decile_mean_path_error_p95_m": 0.40504024349726164
+          },
+          "line_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2619224190711975,
+            "worst_decile_mean_path_error_p95_m": 0.4288689517057859
+          },
+          "line_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.27275972068309784,
+            "worst_decile_mean_path_error_p95_m": 0.42681049612852245
+          },
+          "pace_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.29148073494434357,
+            "worst_decile_mean_path_error_p95_m": 0.47711517489873445
+          },
+          "pace_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.30584511160850525,
+            "worst_decile_mean_path_error_p95_m": 0.4794600078692803
+          },
+          "pace_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.40995174646377563,
+            "worst_decile_mean_path_error_p95_m": 0.5607012647848862
+          },
+          "pace_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.4009310305118561,
+            "worst_decile_mean_path_error_p95_m": 0.5639971082027142
+          },
+          "turns_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.23915638774633408,
+            "worst_decile_mean_path_error_p95_m": 0.4165522616643172
+          },
+          "turns_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3346640467643738,
+            "worst_decile_mean_path_error_p95_m": 0.4821316668620476
+          },
+          "turns_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.38672688603401184,
+            "worst_decile_mean_path_error_p95_m": 0.5307134068929232
+          },
+          "turns_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.40568333864212036,
+            "worst_decile_mean_path_error_p95_m": 0.5520045940692608
+          },
+          "unseen_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.29110267758369446,
+            "worst_decile_mean_path_error_p95_m": 0.47450898931576657
+          },
+          "unseen_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.46042400598526,
+            "worst_decile_mean_path_error_p95_m": 0.6211996124340937
+          },
+          "unseen_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.48359130322933197,
+            "worst_decile_mean_path_error_p95_m": 0.6316034381206219
+          },
+          "unseen_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.5686428546905518,
+            "worst_decile_mean_path_error_p95_m": 0.6934797626275283
+          },
+          "rendezvous_near_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 20.200000000000003,
+            "median_terminal_speed_mps": 2.1721513271331787,
+            "mean_time_with_timeouts_s": 20.953281250000007
+          },
+          "rendezvous_medium_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 45.34,
+            "median_terminal_speed_mps": 2.1714693307876587,
+            "mean_time_with_timeouts_s": 46.64703125000002
+          },
+          "rendezvous_far_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.19,
+            "median_terminal_speed_mps": 2.181042432785034,
+            "mean_time_with_timeouts_s": 84.20640624999999
+          },
+          "rendezvous_far_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.19,
+            "median_terminal_speed_mps": 2.149674654006958,
+            "mean_time_with_timeouts_s": 84.22687499999996
+          },
+          "rendezvous_far_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.03,
+            "median_terminal_speed_mps": 2.549875020980835,
+            "mean_time_with_timeouts_s": 84.05718750000004
+          },
+          "rendezvous_far_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.06,
+            "median_terminal_speed_mps": 2.529400110244751,
+            "mean_time_with_timeouts_s": 84.07546875000006
+          },
+          "moving_reference_straight": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.22381660342216492,
+            "worst_decile_mean_path_error_p95_m": 0.4031942830635951
+          },
+          "moving_reference_variable": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.22430385649204254,
+            "worst_decile_mean_path_error_p95_m": 0.40325658137981707
+          },
+          "moving_reference_curve": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.22967712581157684,
+            "worst_decile_mean_path_error_p95_m": 0.4134238339387454
+          },
+          "moving_reference_curve_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.25848279893398285,
+            "worst_decile_mean_path_error_p95_m": 0.42323440313339233
+          },
+          "moving_reference_curve_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3784312903881073,
+            "worst_decile_mean_path_error_p95_m": 0.5119678263480847
+          },
+          "moving_reference_curve_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3916921466588974,
+            "worst_decile_mean_path_error_p95_m": 0.5261428539569561
+          }
+        },
+        "archived_courses": {
+          "basic": {
+            "hover": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.02823866344988346,
+              "median_position_p95_m": 0.24052917957305908,
+              "median_parking_error_m": 0.24056938290596008,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            },
+            "line_stop": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.020847298204898834,
+              "median_position_p95_m": 0.2238686978816986,
+              "median_parking_error_m": 0.20171049237251282,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            },
+            "arc_stop": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.11920049786567688,
+              "median_position_p95_m": 0.2628094553947449,
+              "median_parking_error_m": 0.22083590924739838,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            }
+          },
+          "route_gust": {
+            "flight": {
+              "episodes": 128,
+              "successes": 120,
+              "median_cross_track_p95_m": 0.23750287294387817,
+              "median_position_p95_m": 0.4572388827800751,
+              "median_parking_error_m": 0.31921255588531494,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 8,
+                "parking_speed": 0
+              }
+            }
+          },
+          "spacing_legacy_gust": {
+            "flight": {
+              "episodes": 128,
+              "successes": 128,
+              "safety_stops": 0,
+              "band_failures": 0,
+              "path_failures": 0,
+              "minimum_spacing_m": 8.87483024597168,
+              "median_path_error_p95_m": 0.3771350681781769,
+              "median_spacing_mae_m": 0.11666806787252426,
+              "median_in_band_fraction": 1.0,
+              "median_longest_outside_band_s": 0.0
+            }
+          },
+          "wind_extreme": {
+            "flight": {
+              "episodes": 128,
+              "successes": 23,
+              "safety_stops": 0,
+              "band_failures": 0,
+              "path_failures": 105,
+              "minimum_spacing_m": 8.427249908447266,
+              "median_path_error_p95_m": 1.144076943397522,
+              "median_spacing_mae_m": 0.47706037759780884,
+              "median_in_band_fraction": 1.0,
+              "median_longest_outside_band_s": 0.0
+            }
+          }
+        }
+      },
+      "student_171": {
+        "new_courses": {
+          "line_short_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2271716222167015,
+            "worst_decile_mean_path_error_p95_m": 0.4093981339381291
+          },
+          "line_sustained_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2271716222167015,
+            "worst_decile_mean_path_error_p95_m": 0.4093981339381291
+          },
+          "line_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.22828193753957748,
+            "worst_decile_mean_path_error_p95_m": 0.41014409294495213
+          },
+          "line_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2695979028940201,
+            "worst_decile_mean_path_error_p95_m": 0.4292638852046086
+          },
+          "line_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.28096602857112885,
+            "worst_decile_mean_path_error_p95_m": 0.42930685786100536
+          },
+          "pace_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.28866080939769745,
+            "worst_decile_mean_path_error_p95_m": 0.47274877016360944
+          },
+          "pace_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3050868511199951,
+            "worst_decile_mean_path_error_p95_m": 0.4761468286697681
+          },
+          "pace_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.4073338955640793,
+            "worst_decile_mean_path_error_p95_m": 0.5451302986878616
+          },
+          "pace_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.39482782781124115,
+            "worst_decile_mean_path_error_p95_m": 0.5505039554375869
+          },
+          "turns_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2366267740726471,
+            "worst_decile_mean_path_error_p95_m": 0.41750943431487453
+          },
+          "turns_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.335328608751297,
+            "worst_decile_mean_path_error_p95_m": 0.4931178161731133
+          },
+          "turns_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3858858048915863,
+            "worst_decile_mean_path_error_p95_m": 0.5272085345708407
+          },
+          "turns_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.40616731345653534,
+            "worst_decile_mean_path_error_p95_m": 0.5443575428082392
+          },
+          "unseen_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2840052396059036,
+            "worst_decile_mean_path_error_p95_m": 0.46226040445841277
+          },
+          "unseen_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.4663916826248169,
+            "worst_decile_mean_path_error_p95_m": 0.6344110507231492
+          },
+          "unseen_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.4826952666044235,
+            "worst_decile_mean_path_error_p95_m": 0.6212047980381892
+          },
+          "unseen_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.5695296823978424,
+            "worst_decile_mean_path_error_p95_m": 0.6856485284291781
+          },
+          "rendezvous_near_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 20.16,
+            "median_terminal_speed_mps": 2.1816442012786865,
+            "mean_time_with_timeouts_s": 20.95890625000001
+          },
+          "rendezvous_medium_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 45.34,
+            "median_terminal_speed_mps": 2.179376244544983,
+            "mean_time_with_timeouts_s": 46.651406250000015
+          },
+          "rendezvous_far_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.19,
+            "median_terminal_speed_mps": 2.1841124296188354,
+            "mean_time_with_timeouts_s": 84.21171874999999
+          },
+          "rendezvous_far_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.19,
+            "median_terminal_speed_mps": 2.170581579208374,
+            "mean_time_with_timeouts_s": 84.23640624999994
+          },
+          "rendezvous_far_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.02000000000001,
+            "median_terminal_speed_mps": 2.5542815923690796,
+            "mean_time_with_timeouts_s": 84.06218750000002
+          },
+          "rendezvous_far_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.05,
+            "median_terminal_speed_mps": 2.5310120582580566,
+            "mean_time_with_timeouts_s": 84.08640625000007
+          },
+          "moving_reference_straight": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.2267494574189186,
+            "worst_decile_mean_path_error_p95_m": 0.4084926889492915
+          },
+          "moving_reference_variable": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.22654230147600174,
+            "worst_decile_mean_path_error_p95_m": 0.40852298186375546
+          },
+          "moving_reference_curve": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.23410173505544662,
+            "worst_decile_mean_path_error_p95_m": 0.4096263073957883
+          },
+          "moving_reference_curve_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.2709932327270508,
+            "worst_decile_mean_path_error_p95_m": 0.4204348990550408
+          },
+          "moving_reference_curve_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3795197904109955,
+            "worst_decile_mean_path_error_p95_m": 0.5134213314606593
+          },
+          "moving_reference_curve_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3945264220237732,
+            "worst_decile_mean_path_error_p95_m": 0.5286636490088242
+          }
+        },
+        "archived_courses": {
+          "basic": {
+            "hover": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.0381803885102272,
+              "median_position_p95_m": 0.24339327216148376,
+              "median_parking_error_m": 0.243398517370224,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            },
+            "line_stop": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.027171950787305832,
+              "median_position_p95_m": 0.23344239592552185,
+              "median_parking_error_m": 0.2041788548231125,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            },
+            "arc_stop": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.12269164621829987,
+              "median_position_p95_m": 0.2655000388622284,
+              "median_parking_error_m": 0.2208920121192932,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            }
+          },
+          "route_gust": {
+            "flight": {
+              "episodes": 128,
+              "successes": 119,
+              "median_cross_track_p95_m": 0.24193426966667175,
+              "median_position_p95_m": 0.44964292645454407,
+              "median_parking_error_m": 0.3102647662162781,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 9,
+                "parking_speed": 0
+              }
+            }
+          },
+          "spacing_legacy_gust": {
+            "flight": {
+              "episodes": 128,
+              "successes": 128,
+              "safety_stops": 0,
+              "band_failures": 0,
+              "path_failures": 0,
+              "minimum_spacing_m": 8.869963645935059,
+              "median_path_error_p95_m": 0.3769056499004364,
+              "median_spacing_mae_m": 0.11798463016748428,
+              "median_in_band_fraction": 1.0,
+              "median_longest_outside_band_s": 0.0
+            }
+          },
+          "wind_extreme": {
+            "flight": {
+              "episodes": 128,
+              "successes": 27,
+              "safety_stops": 0,
+              "band_failures": 0,
+              "path_failures": 101,
+              "minimum_spacing_m": 8.410730361938477,
+              "median_path_error_p95_m": 1.1564944982528687,
+              "median_spacing_mae_m": 0.4935782551765442,
+              "median_in_band_fraction": 1.0,
+              "median_longest_outside_band_s": 0.0
+            }
+          }
+        }
+      },
+      "student_271": {
+        "new_courses": {
+          "line_short_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.22593259066343307,
+            "worst_decile_mean_path_error_p95_m": 0.40703271902524507
+          },
+          "line_sustained_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.22593259066343307,
+            "worst_decile_mean_path_error_p95_m": 0.40703271902524507
+          },
+          "line_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.22785046696662903,
+            "worst_decile_mean_path_error_p95_m": 0.4079590279322404
+          },
+          "line_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2654663622379303,
+            "worst_decile_mean_path_error_p95_m": 0.427603359405811
+          },
+          "line_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.27947214245796204,
+            "worst_decile_mean_path_error_p95_m": 0.427925712787188
+          },
+          "pace_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2976980060338974,
+            "worst_decile_mean_path_error_p95_m": 0.4738751489382524
+          },
+          "pace_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.31166356801986694,
+            "worst_decile_mean_path_error_p95_m": 0.4773217508426079
+          },
+          "pace_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.4063302278518677,
+            "worst_decile_mean_path_error_p95_m": 0.5501983349139874
+          },
+          "pace_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3978738337755203,
+            "worst_decile_mean_path_error_p95_m": 0.5624031791320214
+          },
+          "turns_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.25898198783397675,
+            "worst_decile_mean_path_error_p95_m": 0.4123012904937451
+          },
+          "turns_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3706326335668564,
+            "worst_decile_mean_path_error_p95_m": 0.5700718668790964
+          },
+          "turns_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.3701973408460617,
+            "worst_decile_mean_path_error_p95_m": 0.51641167814915
+          },
+          "turns_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.4049569368362427,
+            "worst_decile_mean_path_error_p95_m": 0.5408978553918692
+          },
+          "unseen_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.2999773174524307,
+            "worst_decile_mean_path_error_p95_m": 0.47623746670209444
+          },
+          "unseen_gust": {
+            "episodes": 128,
+            "successes": 126,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.5013714879751205,
+            "worst_decile_mean_path_error_p95_m": 0.8464249143233666
+          },
+          "unseen_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.4731922745704651,
+            "worst_decile_mean_path_error_p95_m": 0.612791684957651
+          },
+          "unseen_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_in_spacing_band": 1.0,
+            "median_path_error_p95_m": 0.5726264119148254,
+            "worst_decile_mean_path_error_p95_m": 0.6883644278232868
+          },
+          "rendezvous_near_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 20.380000000000003,
+            "median_terminal_speed_mps": 2.1073893308639526,
+            "mean_time_with_timeouts_s": 21.06250000000001
+          },
+          "rendezvous_medium_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 45.44,
+            "median_terminal_speed_mps": 2.107363224029541,
+            "mean_time_with_timeouts_s": 46.77359375000003
+          },
+          "rendezvous_far_calm": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.28999999999999,
+            "median_terminal_speed_mps": 2.1092474460601807,
+            "mean_time_with_timeouts_s": 84.33609375
+          },
+          "rendezvous_far_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.30000000000001,
+            "median_terminal_speed_mps": 2.0771989822387695,
+            "mean_time_with_timeouts_s": 84.36906249999994
+          },
+          "rendezvous_far_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.11,
+            "median_terminal_speed_mps": 2.4786813259124756,
+            "mean_time_with_timeouts_s": 84.17656250000002
+          },
+          "rendezvous_far_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 83.15,
+            "median_terminal_speed_mps": 2.4418104887008667,
+            "mean_time_with_timeouts_s": 84.20390625000002
+          },
+          "moving_reference_straight": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.2262885794043541,
+            "worst_decile_mean_path_error_p95_m": 0.4062204658985138
+          },
+          "moving_reference_variable": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.2266218289732933,
+            "worst_decile_mean_path_error_p95_m": 0.40905139996455264
+          },
+          "moving_reference_curve": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.24310316145420074,
+            "worst_decile_mean_path_error_p95_m": 0.4100698668223161
+          },
+          "moving_reference_curve_gust": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.2935683876276016,
+            "worst_decile_mean_path_error_p95_m": 0.4374027641919943
+          },
+          "moving_reference_curve_delay": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3657822608947754,
+            "worst_decile_mean_path_error_p95_m": 0.5047984283704025
+          },
+          "moving_reference_curve_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.38746477663517,
+            "worst_decile_mean_path_error_p95_m": 0.5215942767950205
+          }
+        },
+        "archived_courses": {
+          "basic": {
+            "hover": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.034201934933662415,
+              "median_position_p95_m": 0.24418550729751587,
+              "median_parking_error_m": 0.24418987333774567,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            },
+            "line_stop": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.03951818495988846,
+              "median_position_p95_m": 0.25725460052490234,
+              "median_parking_error_m": 0.20188722014427185,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            },
+            "arc_stop": {
+              "episodes": 128,
+              "successes": 128,
+              "median_cross_track_p95_m": 0.13504263758659363,
+              "median_position_p95_m": 0.28274089097976685,
+              "median_parking_error_m": 0.222330242395401,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 0,
+                "parking_speed": 0
+              }
+            }
+          },
+          "route_gust": {
+            "flight": {
+              "episodes": 128,
+              "successes": 118,
+              "median_cross_track_p95_m": 0.2505428194999695,
+              "median_position_p95_m": 0.47332555055618286,
+              "median_parking_error_m": 0.3258857727050781,
+              "failure_counts": {
+                "cross_track": 0,
+                "position": 0,
+                "parking_distance": 10,
+                "parking_speed": 0
+              }
+            }
+          },
+          "spacing_legacy_gust": {
+            "flight": {
+              "episodes": 128,
+              "successes": 128,
+              "safety_stops": 0,
+              "band_failures": 0,
+              "path_failures": 0,
+              "minimum_spacing_m": 8.868924140930176,
+              "median_path_error_p95_m": 0.377872109413147,
+              "median_spacing_mae_m": 0.11856670677661896,
+              "median_in_band_fraction": 1.0,
+              "median_longest_outside_band_s": 0.0
+            }
+          },
+          "wind_extreme": {
+            "flight": {
+              "episodes": 128,
+              "successes": 19,
+              "safety_stops": 0,
+              "band_failures": 1,
+              "path_failures": 109,
+              "minimum_spacing_m": 8.375898361206055,
+              "median_path_error_p95_m": 1.1994249820709229,
+              "median_spacing_mae_m": 0.5208464860916138,
+              "median_in_band_fraction": 1.0,
+              "median_longest_outside_band_s": 0.0
+            }
+          }
+        }
+      }
+    }
+  },
+  "final_course_frontier": {
+    "elapsed_seconds": 1175.654534,
+    "screen_seeds": [
+      310101,
+      310102
+    ],
+    "confirmation_seeds": [
+      310201,
+      310202,
+      310203,
+      310204
+    ],
+    "scenarios": {
+      "track_control": {
+        "task": "time_indexed_route_tracking",
+        "horizon_s": 90,
+        "wind_speed_mps": [
+          1.0,
+          4.0
+        ],
+        "sensor_delay_ms": [
+          80,
+          100,
+          120
+        ],
+        "reference_profile": "curve_altitude"
+      },
+      "track_tight_geometry": {
+        "task": "time_indexed_route_tracking",
+        "horizon_s": 90,
+        "wind_speed_mps": [
+          1.0,
+          4.0
+        ],
+        "sensor_delay_ms": [
+          80,
+          100,
+          120
+        ],
+        "reference_profile": "tight_curve_altitude"
+      },
+      "track_delay_200": {
+        "task": "time_indexed_route_tracking",
+        "horizon_s": 90,
+        "wind_speed_mps": [
+          1.0,
+          4.0
+        ],
+        "sensor_delay_ms": [
+          160,
+          180,
+          200
+        ],
+        "reference_profile": "curve_altitude"
+      },
+      "track_wind_10": {
+        "task": "time_indexed_route_tracking",
+        "horizon_s": 90,
+        "wind_speed_mps": [
+          4.0,
+          10.0
+        ],
+        "sensor_delay_ms": [
+          80,
+          100,
+          120
+        ],
+        "reference_profile": "curve_altitude"
+      },
+      "track_joint_8_200": {
+        "task": "time_indexed_route_tracking",
+        "horizon_s": 90,
+        "wind_speed_mps": [
+          3.0,
+          8.0
+        ],
+        "sensor_delay_ms": [
+          160,
+          180,
+          200
+        ],
+        "reference_profile": "tight_curve_altitude"
+      },
+      "track_joint_10_220": {
+        "task": "time_indexed_route_tracking",
+        "horizon_s": 90,
+        "wind_speed_mps": [
+          4.0,
+          10.0
+        ],
+        "sensor_delay_ms": [
+          200,
+          220
+        ],
+        "reference_profile": "tight_curve_altitude"
+      },
+      "track_joint_12_240": {
+        "task": "time_indexed_route_tracking",
+        "horizon_s": 90,
+        "wind_speed_mps": [
+          5.0,
+          12.0
+        ],
+        "sensor_delay_ms": [
+          220,
+          240
+        ],
+        "reference_profile": "tight_curve_altitude"
+      },
+      "track_joint_14_280": {
+        "task": "time_indexed_route_tracking",
+        "horizon_s": 90,
+        "wind_speed_mps": [
+          7.0,
+          14.0
+        ],
+        "sensor_delay_ms": [
+          240,
+          260,
+          280
+        ],
+        "reference_profile": "tight_curve_altitude"
+      },
+      "fixed_control": {
+        "task": "fixed_rendezvous",
+        "horizon_s": 145,
+        "wind_speed_mps": [
+          1.0,
+          4.0
+        ],
+        "sensor_delay_ms": [
+          80,
+          100,
+          120
+        ],
+        "distance_m": [
+          240,
+          360
+        ]
+      },
+      "fixed_long_distance": {
+        "task": "fixed_rendezvous",
+        "horizon_s": 175,
+        "wind_speed_mps": [
+          1.0,
+          4.0
+        ],
+        "sensor_delay_ms": [
+          80,
+          100,
+          120
+        ],
+        "distance_m": [
+          360,
+          500
+        ]
+      },
+      "fixed_long_joint": {
+        "task": "fixed_rendezvous",
+        "horizon_s": 175,
+        "wind_speed_mps": [
+          5.0,
+          12.0
+        ],
+        "sensor_delay_ms": [
+          220,
+          240
+        ],
+        "distance_m": [
+          360,
+          500
+        ]
+      }
+    },
+    "results": {
+      "screen": {
+        "pd": {
+          "track_control": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3935123533010483,
+            "worst_decile_mean_path_error_p95_m": 0.5153979914528983,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_tight_geometry": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3999639302492142,
+            "worst_decile_mean_path_error_p95_m": 0.5264357583863395,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_delay_200": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.5710634589195251,
+            "worst_decile_mean_path_error_p95_m": 0.6993025626455035,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_wind_10": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6050075590610504,
+            "worst_decile_mean_path_error_p95_m": 0.7229290349142892,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_8_200": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6634340882301331,
+            "worst_decile_mean_path_error_p95_m": 0.7741884929793221,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_10_220": {
+            "episodes": 64,
+            "successes": 63,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.8190124928951263,
+            "worst_decile_mean_path_error_p95_m": 0.9649943453924996,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_12_240": {
+            "episodes": 64,
+            "successes": 44,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.9459770023822784,
+            "median_path_error_p95_m": 1.005226194858551,
+            "worst_decile_mean_path_error_p95_m": 1.1799163818359375,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "track_joint_14_280": {
+            "episodes": 64,
+            "successes": 7,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.6812643706798553,
+            "median_path_error_p95_m": 1.2626620531082153,
+            "worst_decile_mean_path_error_p95_m": 1.5100827046803065,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "fixed_control": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 84.92,
+            "median_terminal_speed_mps": 2.5986779928207397,
+            "mean_time_with_timeouts_s": 84.95500000000003,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_distance": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 121.32,
+            "median_terminal_speed_mps": 2.6166690587997437,
+            "mean_time_with_timeouts_s": 121.02343749999997,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_joint": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 121.18,
+            "median_terminal_speed_mps": 2.8074809312820435,
+            "mean_time_with_timeouts_s": 121.0975,
+            "meets_90_percent_and_safety_gates": true
+          }
+        },
+        "archived": {
+          "track_control": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3612007051706314,
+            "worst_decile_mean_path_error_p95_m": 0.4883792315210615,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_tight_geometry": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.368919774889946,
+            "worst_decile_mean_path_error_p95_m": 0.4867561331817082,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_delay_200": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.5369007289409637,
+            "worst_decile_mean_path_error_p95_m": 0.6675872121538434,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_wind_10": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.41106779873371124,
+            "worst_decile_mean_path_error_p95_m": 0.5252302629607064,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_8_200": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.5764403641223907,
+            "worst_decile_mean_path_error_p95_m": 0.6809608595711845,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_10_220": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6787753105163574,
+            "worst_decile_mean_path_error_p95_m": 0.79931640625,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_12_240": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.769682765007019,
+            "worst_decile_mean_path_error_p95_m": 0.8997594969613212,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_14_280": {
+            "episodes": 64,
+            "successes": 59,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.9005478024482727,
+            "worst_decile_mean_path_error_p95_m": 1.0488314117704118,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_control": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 85.02000000000001,
+            "median_terminal_speed_mps": 2.5047513246536255,
+            "mean_time_with_timeouts_s": 84.99812500000003,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_distance": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 121.36000000000001,
+            "median_terminal_speed_mps": 2.5115127563476562,
+            "mean_time_with_timeouts_s": 121.07,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_joint": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 121.18,
+            "median_terminal_speed_mps": 2.9276533126831055,
+            "mean_time_with_timeouts_s": 121.05062500000004,
+            "meets_90_percent_and_safety_gates": true
+          }
+        },
+        "student_71": {
+          "track_control": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.38944144546985626,
+            "worst_decile_mean_path_error_p95_m": 0.5167681404522487,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_tight_geometry": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.4026249349117279,
+            "worst_decile_mean_path_error_p95_m": 0.5401936939784459,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_delay_200": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.5699971914291382,
+            "worst_decile_mean_path_error_p95_m": 0.6942485400608608,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_wind_10": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.5594481825828552,
+            "worst_decile_mean_path_error_p95_m": 0.651837944984436,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_8_200": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6477973759174347,
+            "worst_decile_mean_path_error_p95_m": 0.7658639124461583,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_10_220": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.7974850237369537,
+            "worst_decile_mean_path_error_p95_m": 0.9369421260697501,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_12_240": {
+            "episodes": 64,
+            "successes": 54,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.9825287163257599,
+            "median_path_error_p95_m": 0.9366439282894135,
+            "worst_decile_mean_path_error_p95_m": 1.11849125794002,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "track_joint_14_280": {
+            "episodes": 64,
+            "successes": 13,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.7612643539905548,
+            "median_path_error_p95_m": 1.1883031129837036,
+            "worst_decile_mean_path_error_p95_m": 1.4702810730252946,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "fixed_control": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 85.1,
+            "median_terminal_speed_mps": 2.547384262084961,
+            "mean_time_with_timeouts_s": 85.021875,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_distance": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 121.37,
+            "median_terminal_speed_mps": 2.5399352312088013,
+            "mean_time_with_timeouts_s": 121.08906250000003,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_joint": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 121.24000000000001,
+            "median_terminal_speed_mps": 2.8028100728988647,
+            "mean_time_with_timeouts_s": 121.2015625,
+            "meets_90_percent_and_safety_gates": true
+          }
+        },
+        "student_171": {
+          "track_control": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.3931305557489395,
+            "worst_decile_mean_path_error_p95_m": 0.5204753109386989,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_tight_geometry": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.40279196202754974,
+            "worst_decile_mean_path_error_p95_m": 0.5355614168303353,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_delay_200": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.5633442997932434,
+            "worst_decile_mean_path_error_p95_m": 0.7031760045460292,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_wind_10": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.55349001288414,
+            "worst_decile_mean_path_error_p95_m": 0.6989009124892098,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_8_200": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6517464220523834,
+            "worst_decile_mean_path_error_p95_m": 0.7664244941302708,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_10_220": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.8000008463859558,
+            "worst_decile_mean_path_error_p95_m": 0.9348336628505162,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_12_240": {
+            "episodes": 64,
+            "successes": 52,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.9862068891525269,
+            "median_path_error_p95_m": 0.9480593204498291,
+            "worst_decile_mean_path_error_p95_m": 1.1266786711556571,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "track_joint_14_280": {
+            "episodes": 64,
+            "successes": 14,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.7672413885593414,
+            "median_path_error_p95_m": 1.1994985342025757,
+            "worst_decile_mean_path_error_p95_m": 1.5246247734342302,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "fixed_control": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 85.2,
+            "median_terminal_speed_mps": 2.545360565185547,
+            "mean_time_with_timeouts_s": 85.04250000000002,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_distance": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 121.38,
+            "median_terminal_speed_mps": 2.527249574661255,
+            "mean_time_with_timeouts_s": 121.11156249999998,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_joint": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 121.28,
+            "median_terminal_speed_mps": 2.775275230407715,
+            "mean_time_with_timeouts_s": 121.24468750000001,
+            "meets_90_percent_and_safety_gates": true
+          }
+        },
+        "student_271": {
+          "track_control": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.37255629897117615,
+            "worst_decile_mean_path_error_p95_m": 0.501978725194931,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_tight_geometry": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.37723831832408905,
+            "worst_decile_mean_path_error_p95_m": 0.5113193903650556,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_delay_200": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.5544407963752747,
+            "worst_decile_mean_path_error_p95_m": 0.6788090467453003,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_wind_10": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.595068097114563,
+            "worst_decile_mean_path_error_p95_m": 0.8566868134907314,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_8_200": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6323925256729126,
+            "worst_decile_mean_path_error_p95_m": 0.7506715910775321,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_10_220": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.7749963700771332,
+            "worst_decile_mean_path_error_p95_m": 0.9188661064420428,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_12_240": {
+            "episodes": 64,
+            "successes": 53,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.9740229845046997,
+            "median_path_error_p95_m": 0.9550356864929199,
+            "worst_decile_mean_path_error_p95_m": 1.1853435039520264,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "track_joint_14_280": {
+            "episodes": 64,
+            "successes": 9,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.7162069082260132,
+            "median_path_error_p95_m": 1.219491422176361,
+            "worst_decile_mean_path_error_p95_m": 1.7368635620389665,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "fixed_control": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 85.28,
+            "median_terminal_speed_mps": 2.4568828344345093,
+            "mean_time_with_timeouts_s": 85.13406250000003,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_distance": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 121.45,
+            "median_terminal_speed_mps": 2.446162223815918,
+            "mean_time_with_timeouts_s": 121.20031249999997,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_joint": {
+            "episodes": 64,
+            "successes": 64,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 121.41,
+            "median_terminal_speed_mps": 2.7180540561676025,
+            "mean_time_with_timeouts_s": 121.364375,
+            "meets_90_percent_and_safety_gates": true
+          }
+        }
+      },
+      "confirmation": {
+        "pd": {
+          "track_joint_8_200": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6484397947788239,
+            "worst_decile_mean_path_error_p95_m": 0.7912811361826383,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_10_220": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.8123357594013214,
+            "worst_decile_mean_path_error_p95_m": 0.9707274161852323,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_12_240": {
+            "episodes": 128,
+            "successes": 85,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.9470115005970001,
+            "median_path_error_p95_m": 1.0039605498313904,
+            "worst_decile_mean_path_error_p95_m": 1.1901929470208974,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "track_joint_14_280": {
+            "episodes": 128,
+            "successes": 12,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.6656321883201599,
+            "median_path_error_p95_m": 1.2891881465911865,
+            "worst_decile_mean_path_error_p95_m": 1.497883338194627,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "fixed_long_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 120.41,
+            "median_terminal_speed_mps": 2.751118779182434,
+            "mean_time_with_timeouts_s": 121.18062499999999,
+            "meets_90_percent_and_safety_gates": true
+          }
+        },
+        "archived": {
+          "track_joint_8_200": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.5454812049865723,
+            "worst_decile_mean_path_error_p95_m": 0.6974475888105539,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_10_220": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6478791832923889,
+            "worst_decile_mean_path_error_p95_m": 0.8018109798431396,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_12_240": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.7390795350074768,
+            "worst_decile_mean_path_error_p95_m": 0.9002060202451853,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_14_280": {
+            "episodes": 128,
+            "successes": 119,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.879318505525589,
+            "worst_decile_mean_path_error_p95_m": 1.0575733001415546,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "fixed_long_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 120.21000000000001,
+            "median_terminal_speed_mps": 2.84935462474823,
+            "mean_time_with_timeouts_s": 121.07390625,
+            "meets_90_percent_and_safety_gates": true
+          }
+        },
+        "student_71": {
+          "track_joint_8_200": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6320702433586121,
+            "worst_decile_mean_path_error_p95_m": 0.7756482637845553,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_10_220": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.7807779610157013,
+            "worst_decile_mean_path_error_p95_m": 0.9336515710904048,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_12_240": {
+            "episodes": 128,
+            "successes": 104,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.978735625743866,
+            "median_path_error_p95_m": 0.9576600193977356,
+            "worst_decile_mean_path_error_p95_m": 1.1317939941699688,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "track_joint_14_280": {
+            "episodes": 128,
+            "successes": 26,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.7736781537532806,
+            "median_path_error_p95_m": 1.1940239071846008,
+            "worst_decile_mean_path_error_p95_m": 1.4903730887633104,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "fixed_long_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 120.31,
+            "median_terminal_speed_mps": 2.756475806236267,
+            "mean_time_with_timeouts_s": 121.23499999999994,
+            "meets_90_percent_and_safety_gates": true
+          }
+        },
+        "student_171": {
+          "track_joint_8_200": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6368626356124878,
+            "worst_decile_mean_path_error_p95_m": 0.7765348324408898,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_10_220": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.7832880020141602,
+            "worst_decile_mean_path_error_p95_m": 0.9367471153919513,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_12_240": {
+            "episodes": 128,
+            "successes": 104,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.9794252812862396,
+            "median_path_error_p95_m": 0.9628176391124725,
+            "worst_decile_mean_path_error_p95_m": 1.1321556659845204,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "track_joint_14_280": {
+            "episodes": 128,
+            "successes": 25,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.7547126412391663,
+            "median_path_error_p95_m": 1.2092688083648682,
+            "worst_decile_mean_path_error_p95_m": 1.4675003840373113,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "fixed_long_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 120.31,
+            "median_terminal_speed_mps": 2.7759400606155396,
+            "mean_time_with_timeouts_s": 121.22781249999996,
+            "meets_90_percent_and_safety_gates": true
+          }
+        },
+        "student_271": {
+          "track_joint_8_200": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.6290856897830963,
+            "worst_decile_mean_path_error_p95_m": 0.7648452107722943,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_10_220": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 1.0,
+            "median_path_error_p95_m": 0.7914263308048248,
+            "worst_decile_mean_path_error_p95_m": 0.9513412897403424,
+            "meets_90_percent_and_safety_gates": true
+          },
+          "track_joint_12_240": {
+            "episodes": 128,
+            "successes": 102,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.9670114815235138,
+            "median_path_error_p95_m": 0.9766178727149963,
+            "worst_decile_mean_path_error_p95_m": 1.2157488052661602,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "track_joint_14_280": {
+            "episodes": 128,
+            "successes": 16,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_fraction_within_position_tolerance": 0.7213793098926544,
+            "median_path_error_p95_m": 1.231350064277649,
+            "worst_decile_mean_path_error_p95_m": 1.682894495817331,
+            "meets_90_percent_and_safety_gates": false
+          },
+          "fixed_long_joint": {
+            "episodes": 128,
+            "successes": 128,
+            "boundary_exits": 0,
+            "spacing_safety_stops": 0,
+            "median_arrival_time_s": 120.44,
+            "median_terminal_speed_mps": 2.661768913269043,
+            "mean_time_with_timeouts_s": 121.44515624999995,
+            "meets_90_percent_and_safety_gates": true
+          }
+        }
+      }
+    }
+  }
+}

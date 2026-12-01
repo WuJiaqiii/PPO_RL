@@ -1,0 +1,52 @@
+{
+  "schema": "single-aircraft-course-frontier-v1",
+  "base_run": "runs/cooperative_full_continuation_20261201/full",
+  "base_results_sha256": "225f405abcb43052d3b43f4d7021e96aea5dbdbf0bea6f6fdbfa67c68cbf750a",
+  "base_config_sha256": "1800ec19048ca061ed87acaae59386e6a97e27459bbaa4a126948f18250871d4",
+  "curriculum_bundle": "runs/cooperative_curriculum_runner_20261201/bundle",
+  "workers": 12,
+  "wind_profiles": {
+    "wind_10": {"speed_mps": [4.0, 10.0], "max_direction_change_deg": 75},
+    "wind_12": {"speed_mps": [5.0, 12.0], "max_direction_change_deg": 75},
+    "wind_14": {"speed_mps": [7.0, 14.0], "max_direction_change_deg": 75}
+  },
+  "sensor_delays_ms": {
+    "delay_200": [160, 180, 200],
+    "delay_220": [200, 220],
+    "delay_240": [220, 240],
+    "delay_280": [240, 260, 280]
+  },
+  "reference_profiles": {
+    "tight_curve_altitude": {
+      "pattern": "smooth_bends_with_elevation_change",
+      "horizon_s": 90,
+      "cruise_speed_mps": [2.0, 3.2],
+      "bend_count": [2, 2],
+      "bend_radius_m": [9.0, 13.0],
+      "bend_angle_deg": [42, 65],
+      "elevation_change_m": [5.0, 8.0]
+    }
+  },
+  "distance_bands": {
+    "extended": {"start_to_waypoint_distance_m": [360, 500], "horizon_s": 175}
+  },
+  "cases": [
+    {"id": "track_control", "source": "moving_reference_curve_joint"},
+    {"id": "track_tight_geometry", "source": "moving_reference_curve_joint", "reference_profile": "tight_curve_altitude"},
+    {"id": "track_delay_200", "source": "moving_reference_curve_joint", "sensor_delay": "delay_200"},
+    {"id": "track_wind_10", "source": "moving_reference_curve_joint", "wind": "wind_10"},
+    {"id": "track_joint_8_200", "source": "moving_reference_curve_joint", "reference_profile": "tight_curve_altitude", "wind": "strong", "sensor_delay": "delay_200"},
+    {"id": "track_joint_10_220", "source": "moving_reference_curve_joint", "reference_profile": "tight_curve_altitude", "wind": "wind_10", "sensor_delay": "delay_220"},
+    {"id": "track_joint_12_240", "source": "moving_reference_curve_joint", "reference_profile": "tight_curve_altitude", "wind": "wind_12", "sensor_delay": "delay_240"},
+    {"id": "track_joint_14_280", "source": "moving_reference_curve_joint", "reference_profile": "tight_curve_altitude", "wind": "wind_14", "sensor_delay": "delay_280"},
+    {"id": "fixed_control", "source": "rendezvous_far_joint"},
+    {"id": "fixed_long_distance", "source": "rendezvous_far_joint", "distance_band": "extended"},
+    {"id": "fixed_long_joint", "source": "rendezvous_far_joint", "distance_band": "extended", "wind": "wind_12", "sensor_delay": "delay_240"}
+  ],
+  "screen": {"seeds": [310101, 310102], "episodes_per_seed": 32},
+  "confirmation": {
+    "seeds": [310201, 310202, 310203, 310204],
+    "episodes_per_seed": 32,
+    "groups": ["track_joint_8_200", "track_joint_10_220", "track_joint_12_240", "track_joint_14_280", "fixed_long_joint"]
+  }
+}

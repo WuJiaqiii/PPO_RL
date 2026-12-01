@@ -1,0 +1,17 @@
+{
+  "schema": "cooperative-frozen-admission-pilot-v1",
+  "source_run": "runs/cooperative_from_scratch_20261201_015011",
+  "curriculum_bundle": "runs/cooperative_curriculum_runner_20261201/bundle",
+  "through_level": "turns_joint",
+  "seeds": [71, 171, 271],
+  "confirmation_seeds": [309501, 309502],
+  "probe_seeds": [309601, 309602],
+  "previous_diagnostic_seeds": [309301, 309302],
+  "rollout_seed_base": 36800000,
+  "source_config_sha256": "1800ec19048ca061ed87acaae59386e6a97e27459bbaa4a126948f18250871d4",
+  "checkpoint_sha256": {
+    "71": "d933130973049ba4b8f940f0edf80db4fc5f5c4bd10b52a3dba3d63b7db5dfa3",
+    "171": "3b56cf3532dc4075942f0cbac63f209c44b09ba518c71bba0c981793fdf294e2",
+    "271": "24f38cd35e4e677bb6af608556a844b29281369fd5f93499843fcc3229430c6f"
+  }
+}

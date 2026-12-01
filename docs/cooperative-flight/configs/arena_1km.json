@@ -1,0 +1,14 @@
+{
+  "schema": "scripted-spacing-arena-v1",
+  "square_side_m": 1000,
+  "planned_route_edge_margin_m": 50,
+  "seeds": [308201],
+  "episodes_per_seed": 8,
+  "cases": [
+    {"scenario": "spacing_steady", "seconds": 26},
+    {"scenario": "spacing_steady", "seconds": 60},
+    {"scenario": "spacing_steady", "seconds": 90},
+    {"scenario": "spacing_3d", "seconds": 60},
+    {"scenario": "wind_delayed", "seconds": 60}
+  ]
+}
