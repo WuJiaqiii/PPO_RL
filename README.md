@@ -82,4 +82,20 @@ python -u scripts/run_cooperative_v2.py --from-scratch --seeds 71 171 271 \
   --out runs/cooperative_v2_3km_30mps
 ```
 
-训练入口使用 CPU，三个种子各自从随机学生权重开始，执行教师示范和学生轨迹重标。历史检查点提供模型参数配置并参加冻结对照。输出目录需为新路径。训练达到阶段预算仍未通过验收时，会保存最后通过的权重并停止该种子的推进。进度见 `summary.json` 和 `seed_*/progress.json`。跑完 52 档的种子会进入独立终验，结果写到 `seed_*/study_results.json`。
+三个种子各自从随机学生权重开始，执行教师示范和学生轨迹重标。监督更新默认使用 CPU。历史检查点提供模型参数配置并参加冻结对照。输出目录需为新路径。训练达到阶段预算仍未通过验收时，会保存最后通过的权重并停止该种子的推进。进度见 `summary.json` 和 `seed_*/progress.json`。跑完 52 档的种子会进入独立终验，结果写到 `seed_*/study_results.json`。
+
+### CUDA 监督更新
+
+在 CUDA 版 PyTorch 环境中，使用 `--fit-device cuda` 把 actor 的监督更新放到 GPU。动力学积分、轨迹采样和评估在 CPU 上运行。每轮监督更新完成后，权重会同步回 CPU actor。
+
+```bash
+python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"
+
+CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_v2.py --smoke \
+  --fit-device cuda --out runs/cooperative_v2_cuda_smoke
+
+CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_v2.py --from-scratch \
+  --fit-device cuda --seeds 71 --out runs/cooperative_v2_cuda_seed71
+```
+
+CUDA 检查应返回 `True`。通过 `CUDA_VISIBLE_DEVICES` 选择显卡。要将三个种子分配到多张 GPU，可分别运行三个命令，每个命令选择一张卡、一个种子和独立的输出目录。使用 `--seeds 71 171 271` 会在同一可见设备上并发运行三个训练进程。所选设备记录在 `launch.json`。

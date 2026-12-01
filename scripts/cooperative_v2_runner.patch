@@ -1,6 +1,26 @@
 --- a/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_curriculum.py
 +++ b/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_curriculum.py
-@@ -104,10 +104,21 @@
+@@ -9,6 +9,7 @@
+ from statistics import median
+ import subprocess
+ import sys
++from types import SimpleNamespace
+ 
+ import torch
+ import yaml
+@@ -65,6 +66,11 @@
+ class Curriculum:
+     def __init__(self, args):
+         self.args = args
++        self.fit_device = torch.device(getattr(args, "fit_device", "cpu"))
++        if self.fit_device.type == "cuda" and not torch.cuda.is_available():
++            raise RuntimeError(
++                "--fit-device cuda requires a CUDA-enabled PyTorch build and a visible NVIDIA GPU"
++            )
+         self.plan = yaml.safe_load(args.config.read_text())
+         if self.plan["schema"] != "cooperative-flight-curriculum-v1":
+             raise ValueError("unsupported curriculum config")
+@@ -104,10 +110,21 @@
              OBS_DIM, OBS_DIM, self.model_config, create_optimizers=False
          )
  
@@ -24,7 +44,42 @@
          )
  
      @torch.no_grad()
-@@ -220,10 +231,15 @@
+@@ -162,6 +179,19 @@
+                 break
+         return torch.cat(observations), torch.cat(labels)
+ 
++    def fit_student(self, student, states, labels, updates):
++        if self.fit_device.type == "cpu":
++            return fixed.fit_imitation(student, states, labels, self.profile, updates)
++        device = self.fit_device
++        fit_model = SimpleNamespace(
++            actor=copy.deepcopy(student.actor).to(device), device=device
++        )
++        result = fixed.fit_imitation(
++            fit_model, states.to(device), labels.to(device), self.profile, updates
++        )
++        student.actor.load_state_dict(fit_model.actor.state_dict())
++        return result
++
+     def round(
+         self,
+         student,
+@@ -206,12 +236,8 @@
+             )
+         )
+         torch.manual_seed(seed + 17)
+-        fit = fixed.fit_imitation(
+-            student,
+-            x,
+-            y,
+-            self.profile,
+-            updates or self.train["imitation_updates_per_round"],
++        fit = self.fit_student(
++            student, x, y, updates or self.train["imitation_updates_per_round"]
+         )
+         return {
+             "teacher_rollout_for_current_level": teacher_rollout,
+@@ -220,10 +246,15 @@
          }
  
      @torch.no_grad()
@@ -42,7 +97,7 @@
              for _ in range(env.steps):
                  action = (
                      env.teacher()
-@@ -395,7 +411,10 @@
+@@ -395,7 +426,10 @@
      for name, policy in (("student", trained), ("archived", original), ("pd", None)):
          scores = {}
          for i, (_, level) in enumerate(c.levels):
@@ -54,3 +109,31 @@
              scores[level["id"]] = summary
              save(out / "holdout_cases" / f"{name}_{level['id']}.json", cases)
              if name == "student" and (
+@@ -487,6 +521,7 @@
+         c.args.out / "launch.json",
+         {
+             "mode": "from_scratch",
++            "fit_device": str(c.fit_device),
+             "seeds": seeds,
+             "config_sha256": sha256(config_snapshot.read_bytes()).hexdigest(),
+             "student_initialization": "random",
+@@ -505,6 +540,8 @@
+         str(config_snapshot),
+         "--out",
+         str(c.args.out),
++        "--fit-device",
++        str(c.fit_device),
+     ]
+     if c.args.reference:
+         options += ["--reference", str(c.args.reference)]
+@@ -550,6 +587,10 @@
+         help="Identical archived reference at an alternate path",
+     )
+     parser.add_argument("--seeds", nargs="+", type=int)
++    parser.add_argument(
++        "--fit-device", choices=("cpu", "cuda"), default="cpu",
++        help="Device for actor imitation updates",
++    )
+     mode = parser.add_mutually_exclusive_group(required=True)
+     mode.add_argument("--from-scratch", action="store_true")
+     mode.add_argument("--smoke", action="store_true")
