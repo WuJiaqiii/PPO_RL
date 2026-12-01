@@ -99,3 +99,16 @@ CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_v2.py --from-scratch \
 ```
 
 CUDA 检查应返回 `True`。通过 `CUDA_VISIBLE_DEVICES` 选择显卡。要将三个种子分配到多张 GPU，可分别运行三个命令，每个命令选择一张卡、一个种子和独立的输出目录。使用 `--seeds 71 171 271` 会在同一可见设备上并发运行三个训练进程。所选设备记录在 `launch.json`。
+
+### 扩大单个种子的训练批量
+
+以下示例每轮采集 640 个回合，是默认 80 个回合的 8 倍。GPU 每次监督更新最多使用 32,768 条样本，每轮执行 256 次监督更新。增大批量后，实际批量仍受这一轮可用样本数限制。
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_v2.py --from-scratch \
+  --fit-device cuda --seeds 71 \
+  --rollout-episodes 640 --fit-batch-size 32768 --fit-updates-per-round 256 \
+  --out runs/cooperative_v2_cuda_seed71_large
+```
+
+将输出指向新目录。每个种子的日志会逐轮记录样本数、实际批量、采样与拟合耗时，以及 PyTorch 张量显存峰值。进程总显存以 NVIDIA 工具报告为准。采样和评估仍在 CPU 上执行。

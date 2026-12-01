@@ -1,14 +1,15 @@
 --- a/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_curriculum.py
 +++ b/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_curriculum.py
-@@ -9,6 +9,7 @@
+@@ -9,6 +9,8 @@
  from statistics import median
  import subprocess
  import sys
++from time import perf_counter
 +from types import SimpleNamespace
  
  import torch
  import yaml
-@@ -65,6 +66,11 @@
+@@ -65,13 +67,25 @@
  class Curriculum:
      def __init__(self, args):
          self.args = args
@@ -20,7 +21,32 @@
          self.plan = yaml.safe_load(args.config.read_text())
          if self.plan["schema"] != "cooperative-flight-curriculum-v1":
              raise ValueError("unsupported curriculum config")
-@@ -104,10 +110,21 @@
+         self.levels = [
+             (stage, level) for stage in self.plan["stages"] for level in stage["levels"]
+         ]
+-        self.train = self.plan["training"]
++        self.train = dict(self.plan["training"])
++        for option, key in (
++            ("rollout_episodes", "rollout_episodes_per_round"),
++            ("fit_updates_per_round", "imitation_updates_per_round"),
++        ):
++            override = getattr(args, option, None)
++            if override is not None:
++                self.train[key] = override
+         self.evaluation = self.plan["evaluation"]
+         if (
+             not self.levels
+@@ -93,6 +107,9 @@
+         self.profile = dict(
+             self.archived.profile, bc_lr=self.train["actor_learning_rate"]
+         )
++        fit_batch_size = getattr(args, "fit_batch_size", None)
++        if fit_batch_size is not None:
++            self.profile["bc_batch_size"] = fit_batch_size
+         self.cfg = self.archived.cfg
+         self.model_config = self.archived.source["model_config"]
+         if source["archived_observation_dim"] != OBS_DIM:
+@@ -104,10 +121,21 @@
              OBS_DIM, OBS_DIM, self.model_config, create_optimizers=False
          )
  
@@ -44,7 +70,7 @@
          )
  
      @torch.no_grad()
-@@ -162,6 +179,19 @@
+@@ -162,6 +190,19 @@
                  break
          return torch.cat(observations), torch.cat(labels)
  
@@ -64,7 +90,22 @@
      def round(
          self,
          student,
-@@ -206,12 +236,8 @@
+@@ -172,11 +213,14 @@
+         updates=None,
+         restart=False,
+     ):
++        collection_started = perf_counter()
+         replay = self.train["replay"]
+         n = sample_count or self.train["rollout_episodes_per_round"]
+         n_current = round(n * replay["current_level_fraction"])
+         n_old = round(n * replay["completed_levels_fraction"]) if level else 0
+         n_archive = n - n_current - n_old
++        if min(n_current, n_archive) < 1 or n_old < 0:
++            raise ValueError("rollout quota must include current and archived episodes")
+         teacher_rollout = iteration < 2 or restart
+         # The first batch for each level comes from the teacher. Successive batches label student visits.
+         design = [(level, n_current, None if teacher_rollout else student)]
+@@ -206,24 +250,39 @@
              )
          )
          torch.manual_seed(seed + 17)
@@ -74,13 +115,30 @@
 -            y,
 -            self.profile,
 -            updates or self.train["imitation_updates_per_round"],
+-        )
+-        return {
++        using_cuda = self.fit_device.type == "cuda"
++        if using_cuda:
++            torch.cuda.reset_peak_memory_stats()
++        fit_started = perf_counter()
 +        fit = self.fit_student(
 +            student, x, y, updates or self.train["imitation_updates_per_round"]
-         )
-         return {
++        )
++        result = {
              "teacher_rollout_for_current_level": teacher_rollout,
-@@ -220,10 +246,15 @@
++            "rollout_episodes": n,
+             "samples": len(x),
++            "fit_batch_size": min(len(x), self.profile["bc_batch_size"]),
++            "fit_updates": fit["updates"],
++            "collection_seconds": round(fit_started - collection_started, 2),
++            "fitting_seconds": round(perf_counter() - fit_started, 2),
+             "loss": fit["final_training_loss"],
          }
++        if using_cuda:
++            result["peak_cuda_allocated_mib"] = round(
++                torch.cuda.max_memory_allocated() / (1024 ** 2), 2
++            )
++        return result
  
      @torch.no_grad()
 -    def score(self, actor, level, seeds, count, holdout=False):
@@ -97,7 +155,18 @@
              for _ in range(env.steps):
                  action = (
                      env.teacher()
-@@ -395,7 +426,10 @@
+@@ -321,6 +380,10 @@
+                 student, i, step - 1, rollout_seed, restart=step <= teacher_until
+             )
+             record["updates"].append(update)
++            print(
++                f"ROUND seed={seed} level={level['id']} round={step} {json.dumps(update)}",
++                flush=True,
++            )
+             if step % training["checkpoint_interval_rounds"]:
+                 continue
+             score, _ = c.score(student, i, seeds, count)
+@@ -395,7 +458,10 @@
      for name, policy in (("student", trained), ("archived", original), ("pd", None)):
          scores = {}
          for i, (_, level) in enumerate(c.levels):
@@ -109,24 +178,33 @@
              scores[level["id"]] = summary
              save(out / "holdout_cases" / f"{name}_{level['id']}.json", cases)
              if name == "student" and (
-@@ -487,6 +521,7 @@
+@@ -487,6 +553,10 @@
          c.args.out / "launch.json",
          {
              "mode": "from_scratch",
 +            "fit_device": str(c.fit_device),
++            "rollout_episodes": c.train["rollout_episodes_per_round"],
++            "fit_batch_size": c.profile["bc_batch_size"],
++            "fit_updates_per_round": c.train["imitation_updates_per_round"],
              "seeds": seeds,
              "config_sha256": sha256(config_snapshot.read_bytes()).hexdigest(),
              "student_initialization": "random",
-@@ -505,6 +540,8 @@
+@@ -505,6 +575,14 @@
          str(config_snapshot),
          "--out",
          str(c.args.out),
 +        "--fit-device",
 +        str(c.fit_device),
++        "--rollout-episodes",
++        str(c.train["rollout_episodes_per_round"]),
++        "--fit-batch-size",
++        str(c.profile["bc_batch_size"]),
++        "--fit-updates-per-round",
++        str(c.train["imitation_updates_per_round"]),
      ]
      if c.args.reference:
          options += ["--reference", str(c.args.reference)]
-@@ -550,6 +587,10 @@
+@@ -550,11 +628,25 @@
          help="Identical archived reference at an alternate path",
      )
      parser.add_argument("--seeds", nargs="+", type=int)
@@ -134,6 +212,21 @@
 +        "--fit-device", choices=("cpu", "cuda"), default="cpu",
 +        help="Device for actor imitation updates",
 +    )
++    parser.add_argument("--rollout-episodes", type=int, help="Rollouts per training round")
++    parser.add_argument("--fit-batch-size", type=int, help="Maximum actor minibatch size")
++    parser.add_argument("--fit-updates-per-round", type=int, help="Actor updates per training round")
      mode = parser.add_mutually_exclusive_group(required=True)
      mode.add_argument("--from-scratch", action="store_true")
      mode.add_argument("--smoke", action="store_true")
+     mode.add_argument("--worker", type=int)
+     args = parser.parse_args()
++    for flag, value, minimum in (
++        ("--rollout-episodes", args.rollout_episodes, 4),
++        ("--fit-batch-size", args.fit_batch_size, 1),
++        ("--fit-updates-per-round", args.fit_updates_per_round, 1),
++    ):
++        if value is not None and value < minimum:
++            parser.error(f"{flag} must be at least {minimum}")
+     torch.set_num_threads(1)
+     c = Curriculum(args)
+     if args.smoke:
