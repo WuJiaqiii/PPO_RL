@@ -4,6 +4,7 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+from statistics import median
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -44,9 +45,32 @@ def passes_level(metrics, settings):
     )
 
 
-def score_split(curriculum, actor, blocked, baselines, seeds, settings, previous_ok):
+def paired_comparison(actor_rows, pd_rows):
+    actor = {(row["seed"], row["slot"]): row for row in actor_rows}
+    pd = {(row["seed"], row["slot"]): row for row in pd_rows}
+    if len(actor) != len(actor_rows) or len(pd) != len(pd_rows) or actor.keys() != pd.keys():
+        raise ValueError("Actor and PD evaluations do not have matching episode identifiers")
+    pairs = [(row, pd[key]) for key, row in actor.items()]
+    result = {
+        "episodes": len(pairs),
+        "actor_only_successes": sum(a["success"] and not b["success"] for a, b in pairs),
+        "pd_only_successes": sum(b["success"] and not a["success"] for a, b in pairs),
+    }
+    key = "path_error_p95_m"
+    deltas = [a[key] - b[key] for a, b in pairs if key in a and key in b]
+    if deltas:
+        result["median_actor_minus_pd_path_error_p95_m"] = median(deltas)
+        result["actor_lower_path_error_count"] = sum(delta < 0 for delta in deltas)
+        result["pd_lower_path_error_count"] = sum(delta > 0 for delta in deltas)
+    return result
+
+
+def score_split(
+    curriculum, actor, blocked, baselines, seeds, settings, previous_ok,
+    compare_pd=False,
+):
     count = settings["episodes_per_seed_per_level"]
-    current, _ = curriculum.score(actor, blocked, seeds, count)
+    current, current_rows = curriculum.score(actor, blocked, seeds, count)
     previous = {}
     for index, baseline in baselines.items():
         _, level = curriculum.levels[index]
@@ -65,12 +89,20 @@ def score_split(curriculum, actor, blocked, baselines, seeds, settings, previous
                 row["delta_median_path_error_p95_m"] = score[key] - baseline[key]
         previous[level["id"]] = row
     current_ok = passes_level(current, settings)
-    return {
+    result = {
         "seeds": list(seeds),
         "passed": current_ok and all(row["passed"] for row in previous.values()),
         "current": {"passed": current_ok, "metrics": current},
         "previous": previous,
     }
+    if compare_pd:
+        pd_score, pd_rows = curriculum.score(None, blocked, seeds, count)
+        result["pd_baseline"] = {
+            "passed": passes_level(pd_score, settings),
+            "metrics": pd_score,
+            "paired": paired_comparison(current_rows, pd_rows),
+        }
+    return result
 
 
 def evaluate(args, utilities, torch):
@@ -112,7 +144,14 @@ def evaluate(args, utilities, torch):
         ("confirmation", confirmation, dict.fromkeys(baselines)),
     ):
         results[name] = score_split(
-            curriculum, actor, blocked, anchors, seeds, settings, utilities.previous_ok
+            curriculum,
+            actor,
+            blocked,
+            anchors,
+            seeds,
+            settings,
+            utilities.previous_ok,
+            compare_pd=args.compare_pd,
         )
         print(f"{name}: passed={results[name]['passed']}", flush=True)
     return {
@@ -132,7 +171,13 @@ def main():
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--config", type=Path, default=CONFIG)
-    parser.add_argument("--confirmation-seeds", type=int, nargs="+", default=[319501, 319502])
+    parser.add_argument(
+        "--confirmation-seeds", type=int, nargs="+", default=[319501, 319502]
+    )
+    parser.add_argument(
+        "--compare-pd", action="store_true",
+        help="Compare the blocked level with the nominal PD baseline on both scene sets",
+    )
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f"output already exists: {args.out}")

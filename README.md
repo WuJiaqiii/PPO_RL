@@ -124,3 +124,5 @@ python -u scripts/evaluate_cooperative_v2_entry.py \
 ```
 
 开发集沿用原场景和已通过旧档的回归基准。确认集默认使用新种子 `319501 319502`，旧档采用绝对成功率和安全门槛。两组都通过时，报告的 `passes_frozen_entry_check` 为 `true`。确认集也保留旧档航迹误差，供后续补训做同场景对照。此评估在 CPU 上运行，直接读取 `last_accepted.pt` 里的模型与动作配置。训练时用了不同的 YAML 时，追加 `--config` 并指定该次运行保存的 `curriculum.yaml`。
+
+在冻结复测命令中追加 `--compare-pd`，即可让名义 PD 控制器在同一批卡点场景上参加对照。PD 使用参考加速度前馈和位置、速度反馈。结果在开发集和确认集的 `pd_baseline` 中记录，包括成功率、安全停止和配对的单回合航迹 P95 差值。配对差值为 actor 减去 PD。原准入判定沿用学生和旧课的门槛。
