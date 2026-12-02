@@ -132,9 +132,11 @@
      def round(
          self,
          student,
-@@ -172,11 +221,14 @@
+@@ -171,17 +220,36 @@
+         sample_count=None,
          updates=None,
          restart=False,
++        previous_anchor_indices=(),
      ):
 +        collection_started = perf_counter()
          replay = self.train["replay"]
@@ -147,7 +149,28 @@
          teacher_rollout = iteration < 2 or restart
          # The first batch for each level comes from the teacher. Successive batches label student visits.
          design = [(level, n_current, None if teacher_rollout else student)]
-@@ -206,24 +258,39 @@
+         if n_old:
+-            design.append(((iteration + level // 3) % level, n_old, student))
++            if previous_anchor_indices and level > 1 and n_old >= 2:
++                protected = n_old // 2
++                earlier = [index for index in previous_anchor_indices if index < level - 1]
++                earlier_index = (
++                    earlier[iteration % len(earlier)]
++                    if earlier
++                    else (iteration + level // 3) % (level - 1)
++                )
++                design.extend(
++                    (
++                        (level - 1, protected, student),
++                        (earlier_index, n_old - protected, student),
++                    )
++                )
++            else:
++                design.append(((iteration + level // 3) % level, n_old, student))
+         design.append(
+             (
+                 self.archived_tasks[(iteration + level) % len(self.archived_tasks)],
+@@ -206,24 +274,39 @@
              )
          )
          torch.manual_seed(seed + 17)
@@ -197,7 +220,7 @@
              for _ in range(env.steps):
                  action = (
                      env.teacher()
-@@ -321,6 +388,10 @@
+@@ -321,6 +404,10 @@
                  student, i, step - 1, rollout_seed, restart=step <= teacher_until
              )
              record["updates"].append(update)
@@ -208,7 +231,7 @@
              if step % training["checkpoint_interval_rounds"]:
                  continue
              score, _ = c.score(student, i, seeds, count)
-@@ -395,7 +466,10 @@
+@@ -395,7 +482,10 @@
      for name, policy in (("student", trained), ("archived", original), ("pd", None)):
          scores = {}
          for i, (_, level) in enumerate(c.levels):
@@ -220,7 +243,7 @@
              scores[level["id"]] = summary
              save(out / "holdout_cases" / f"{name}_{level['id']}.json", cases)
              if name == "student" and (
-@@ -487,6 +561,10 @@
+@@ -487,6 +577,10 @@
          c.args.out / "launch.json",
          {
              "mode": "from_scratch",
@@ -231,7 +254,7 @@
              "seeds": seeds,
              "config_sha256": sha256(config_snapshot.read_bytes()).hexdigest(),
              "student_initialization": "random",
-@@ -505,6 +583,14 @@
+@@ -505,6 +599,14 @@
          str(config_snapshot),
          "--out",
          str(c.args.out),
@@ -246,7 +269,7 @@
      ]
      if c.args.reference:
          options += ["--reference", str(c.args.reference)]
-@@ -550,11 +636,25 @@
+@@ -550,11 +652,25 @@
          help="Identical archived reference at an alternate path",
      )
      parser.add_argument("--seeds", nargs="+", type=int)

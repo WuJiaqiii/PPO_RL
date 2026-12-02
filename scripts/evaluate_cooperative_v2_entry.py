@@ -12,6 +12,14 @@ from types import SimpleNamespace
 from run_cooperative_v2 import CONFIG, REPO, prepare_runner
 
 
+def anchor_indices(curriculum, count):
+    latest = {}
+    for index, (stage, level) in enumerate(curriculum.levels[:count]):
+        group = stage["id"], level.get("task", stage.get("task"))
+        latest[group] = index
+    return sorted({count - 1, *latest.values()})
+
+
 def accepted_anchors(curriculum, progress):
     count = progress["accepted_level_count"]
     names = [level["id"] for _, level in curriculum.levels]
@@ -27,10 +35,7 @@ def accepted_anchors(curriculum, progress):
         or any(not entry["passed"] for entry in accepted)
     ):
         raise ValueError("Progress does not match the accepted prefix in the curriculum")
-    latest = {}
-    for index, (stage, _) in enumerate(curriculum.levels[:count]):
-        latest[stage["id"]] = index
-    indices = sorted({count - 1, *latest.values()})
+    indices = anchor_indices(curriculum, count)
     baselines = {
         index: accepted[index]["checks"][-1]["current"] for index in indices
     }
@@ -56,12 +61,21 @@ def paired_comparison(actor_rows, pd_rows):
         "actor_only_successes": sum(a["success"] and not b["success"] for a, b in pairs),
         "pd_only_successes": sum(b["success"] and not a["success"] for a, b in pairs),
     }
+    successful = [(a, b) for a, b in pairs if a["success"] and b["success"]]
+    result["both_successes"] = len(successful)
     key = "path_error_p95_m"
-    deltas = [a[key] - b[key] for a, b in pairs if key in a and key in b]
+    deltas = [a[key] - b[key] for a, b in successful if key in a and key in b]
     if deltas:
         result["median_actor_minus_pd_path_error_p95_m"] = median(deltas)
         result["actor_lower_path_error_count"] = sum(delta < 0 for delta in deltas)
         result["pd_lower_path_error_count"] = sum(delta > 0 for delta in deltas)
+    key = "arrival_time_s"
+    arrival_deltas = [
+        a[key] - b[key] for a, b in successful
+        if a.get(key) is not None and b.get(key) is not None
+    ]
+    if arrival_deltas:
+        result["median_actor_minus_pd_arrival_time_s"] = median(arrival_deltas)
     return result
 
 
