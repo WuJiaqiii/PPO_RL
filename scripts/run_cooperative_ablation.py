@@ -51,10 +51,14 @@ def widened_policy(widened, incumbent, torch):
     return widened
 
 
-def make_report(course, index, candidate, incumbent, dev_baselines, dev, confirmation, utilities):
+def make_report(
+    course, index, candidate, incumbent, dev_baselines, dev, confirmation, utilities,
+    *, splits=("development", "confirmation"),
+):
     results = {}
     count = dev["episodes_per_seed_per_level"]
-    for name, seeds in (("development", dev["seeds"]), ("confirmation", confirmation)):
+    for name in splits:
+        seeds = dev["seeds"] if name == "development" else confirmation
         actor, actor_rows = course.score(candidate, index, seeds, count)
         start, _ = course.score(incumbent, index, seeds, count)
         pd, pd_rows = course.score(None, index, seeds, count)

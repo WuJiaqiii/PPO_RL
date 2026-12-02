@@ -7,18 +7,19 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from continue_cooperative_v2 import digest, read_json, write_json
-from evaluate_cooperative_v2_entry import accepted_anchors
+from evaluate_cooperative_v2_entry import accepted_anchors, score_split
 from run_cooperative_ablation import make_report
 from run_cooperative_v2 import CONFIG, REPO, prepare_runner
 
 
 EXPERIMENT = REPO / "configs/cooperative_ablations/04_speed175_retention.json"
+FOLLOWUP_SCHEMA = "cooperative-v2-speed175-retention-v2"
 
 
 def read_experiment(path):
     plan = read_json(path)
     if (
-        plan.get("schema") != "cooperative-v2-speed175-retention-v1"
+        plan.get("schema") not in ("cooperative-v2-speed175-retention-v1", FOLLOWUP_SCHEMA)
         or plan.get("level") != "speed_straight_175"
         or plan.get("previous_level") != "speed_straight_15"
     ):
@@ -33,6 +34,16 @@ def read_experiment(path):
         )
     ):
         raise ValueError("Expected positive integer seed settings and imitation budgets")
+    if plan["schema"] == FOLLOWUP_SCHEMA:
+        for arm, replay in plan["arms"].items():
+            fractions = replay["anchor_pd_fractions"]
+            if (
+                not 0 < replay["actor_lr_scale"] <= 1
+                or plan["previous_level"] not in fractions
+                or not all(0 <= fraction < 1 for fraction in fractions.values())
+            ):
+                raise ValueError(f"Invalid label mix or learning rate for arm {arm}")
+        return plan
     for arm in ("A", "B", "C"):
         replay = plan["arms"][arm]
         shift = replay["preceding_replay_shift"]
@@ -43,14 +54,20 @@ def read_experiment(path):
     return plan
 
 
-def smoke_fit(course, candidate, index, seed, label_policy, torch):
+def smoke_fit(course, candidate, index, seed, label_policy, pd_fraction, torch):
     current_x, current_y = course.collect(index, 4, seed, max_steps=16)
     old_x, old_y = course.collect(
-        index - 1, 4, seed + 719, candidate, max_steps=16, label_policy=label_policy,
+        index - 1, 4, seed + 719, candidate, max_steps=16,
+        label_policy=label_policy, label_pd_fraction=pd_fraction,
     )
     if label_policy is not None:
         with torch.no_grad():
-            torch.testing.assert_close(old_y, label_policy.predict_tensor(old_x))
+            expected = label_policy.predict_tensor(old_x)
+            if pd_fraction:
+                pd_x, pd_y = course.collect(index - 1, 4, seed + 719, candidate, max_steps=16)
+                torch.testing.assert_close(pd_x, old_x)
+                expected = torch.lerp(expected, pd_y, pd_fraction)
+            torch.testing.assert_close(old_y, expected)
     torch.manual_seed(seed + 17)
     return course.fit_student(
         candidate, torch.cat((current_x, old_x)), torch.cat((current_y, old_y)), 1
@@ -82,7 +99,7 @@ def run(args, plan, utilities, torch):
         fit_updates_per_round=fit["updates_per_round"],
     )
     course = utilities.Curriculum(
-        context, evaluation_checkpoint=checkpoint if args.smoke else None
+        context, evaluation_checkpoint=checkpoint if args.smoke or args.evaluate else None,
     )
     index, dev_baselines = accepted_anchors(course, progress)
     if (
@@ -95,6 +112,8 @@ def run(args, plan, utilities, torch):
     confirmation = plan["confirmation_seeds"]
     occupied = set(dev["seeds"] + course.evaluation["independent_holdout"]["seeds"])
     occupied.update(course.train["training_seeds"])
+    if plan["schema"] == FOLLOWUP_SCHEMA:
+        occupied.update(read_json(EXPERIMENT)["confirmation_seeds"])
     original_launch = args.run_dir / "launch.json"
     if original_launch.is_file():
         occupied.update(read_json(original_launch).get("confirmation_seeds", []))
@@ -126,9 +145,17 @@ def run(args, plan, utilities, torch):
     candidate = course.new_policy(seed)
     candidate.load_state_dict(checkpoint["model"])
     arm = plan["arms"][args.arm]
-    label_policy = incumbent if arm["preceding_labels"] == "frozen_actor" else None
+    label_policies = {}
+    if plan["schema"] == FOLLOWUP_SCHEMA:
+        anchors = {course.levels[i][1]["id"]: i for i in dev_baselines}
+        fractions = arm["anchor_pd_fractions"]
+        if not fractions.keys() <= anchors.keys():
+            raise ValueError("Label overrides must name previously accepted regression anchors")
+        label_policies = {anchors[name]: (incumbent, weight) for name, weight in fractions.items()}
+        course.profile["bc_lr"] *= arm["actor_lr_scale"]
+    elif arm["preceding_labels"] == "frozen_actor":
+        label_policies[index - 1] = (incumbent, 0.0)
 
-    args.out.mkdir(parents=True, exist_ok=False)
     manifest = {
         "arm": args.arm,
         "training_seed": seed,
@@ -141,33 +168,71 @@ def run(args, plan, utilities, torch):
         "smoke": args.smoke,
         "experiment": plan,
     }
+    if args.evaluate:
+        saved = torch.load(args.candidate, map_location="cpu", weights_only=True)
+        if (
+            saved.get("schema") != "cooperative-v2-retention-candidate-v1"
+            or any(saved.get(key) != value for key, value in manifest.items() if key != "fit_device")
+            or saved.get("observation_dim") != course.observation_dim
+        ):
+            raise ValueError("Candidate does not match the selected arm, replicate and checkpoint")
+        candidate.load_state_dict(saved["model"])
+        args.out.mkdir(parents=True, exist_ok=False)
+        if args.evaluate == "screen":
+            evaluation = {"screen": score_split(
+                course, candidate, index, {index - 1: dev_baselines[index - 1]},
+                dev["seeds"], dev, utilities.previous_ok,
+            )}
+            print(f"SCREEN arm={args.arm} round={saved.get('round')} "
+                  f"passed={evaluation['screen']['passed']}", flush=True)
+        else:
+            evaluation = make_report(
+                course, index, candidate, incumbent, dev_baselines, dev, confirmation, utilities,
+                splits=(args.evaluate,),
+            )
+        write_json(args.out / "comparison.json", {
+            **manifest, "fit_device": saved["fit_device"], "round": saved.get("round"),
+            "candidate_sha256": digest(args.candidate), **evaluation,
+        })
+        return
+
+    args.out.mkdir(parents=True, exist_ok=False)
     write_json(args.out / "launch.json", manifest)
     if args.smoke:
-        stats = smoke_fit(course, candidate, index, first_seed, label_policy, torch)
+        label_policy, pd_fraction = label_policies.get(index - 1, (None, 0.0))
+        stats = smoke_fit(course, candidate, index, first_seed, label_policy, pd_fraction, torch)
         write_json(args.out / "training.json", [stats])
         print(f"SMOKE arm={args.arm} {stats}", flush=True)
         return
 
     training = []
+    model_metadata = {
+        **manifest,
+        "schema": "cooperative-v2-retention-candidate-v1",
+        "model_config": course.model_config,
+        "profile": course.profile,
+        "observation_dim": course.observation_dim,
+    }
     for iteration in range(fit["rounds"]):
         stats = course.round(
             candidate, index, iteration, first_seed + iteration,
             previous_anchor_indices=tuple(dev_baselines),
-            preceding_replay_shift=arm["preceding_replay_shift"],
-            preceding_label_policy=label_policy,
+            preceding_replay_shift=arm.get("preceding_replay_shift", 0),
+            anchor_label_policies=label_policies,
         )
         training.append({"round": iteration + 1, **stats})
         write_json(args.out / "training.json", training)
+        if plan["schema"] == FOLLOWUP_SCHEMA:
+            utilities.fixed.archive(args.out / f"candidate_round_{iteration + 1:02d}.pt", {
+                **model_metadata, "round": iteration + 1, "model": candidate.state_dict(),
+            })
         print(f"ROUND arm={args.arm} round={iteration + 1} {stats}", flush=True)
 
     utilities.fixed.archive(args.out / "candidate.pt", {
-        **manifest,
-        "schema": "cooperative-v2-retention-candidate-v1",
-        "model": candidate.state_dict(),
-        "model_config": course.model_config,
-        "profile": course.profile,
-        "observation_dim": course.observation_dim,
+        **model_metadata, "round": fit["rounds"], "model": candidate.state_dict(),
     })
+    if args.train_only:
+        return
     results = make_report(
         course, index, candidate, incumbent, dev_baselines, dev, confirmation, utilities
     )
@@ -181,18 +246,26 @@ def run(args, plan, utilities, torch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--experiment", type=Path, default=EXPERIMENT)
-    parser.add_argument("--arm", choices=("A", "B", "C"), required=True)
+    parser.add_argument("--arm", required=True)
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--config", type=Path, default=CONFIG)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--fit-device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--replicate", type=int, default=0)
-    parser.add_argument("--smoke", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--smoke", action="store_true")
+    mode.add_argument("--train-only", action="store_true")
+    mode.add_argument("--evaluate", choices=("screen", "development", "confirmation"))
+    parser.add_argument("--candidate", type=Path)
     args = parser.parse_args()
     if args.replicate < 0:
         parser.error("--replicate must be nonnegative")
     plan = read_experiment(args.experiment)
+    if args.arm not in plan["arms"]:
+        parser.error("--arm must be one of " + ", ".join(plan["arms"]))
+    if bool(args.evaluate) != bool(args.candidate):
+        parser.error("--evaluate and --candidate must be specified together")
 
     import torch
 

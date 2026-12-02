@@ -41,7 +41,7 @@
          self.evaluation = self.plan["evaluation"]
          if (
              not self.levels
-@@ -80,38 +96,86 @@
+@@ -80,38 +96,87 @@
          ):
              raise ValueError("curriculum level list is ambiguous")
          self.archived_tasks = self.train["replay"]["archived_tasks"]
@@ -147,12 +147,13 @@
      @torch.no_grad()
 -    def collect(self, group, count, seed, student=None):
 +    def collect(
-+        self, group, count, seed, student=None, max_steps=None, *, label_policy=None
++        self, group, count, seed, student=None, max_steps=None, *,
++        label_policy=None, label_pd_fraction=0.0,
 +    ):
          if isinstance(group, int):
              env = self.environment(group, count, seed)
              fixed_route = False
-@@ -132,20 +196,22 @@
+@@ -132,20 +197,26 @@
          observations, labels = [], []
          jitter = torch.Generator().manual_seed(seed + 78199)
          steps = env.steps if fixed_route or fresh else integrated.memory.NSTEP
@@ -171,7 +172,7 @@
 -                        else env.teacher(
 -                            compensated=family in ("spatial", "procedural")
 -                        )
-+                if label_policy is not None:
++                if label_policy is not None and not label_pd_fraction:
 +                    label = label_policy.predict_tensor(state)
 +                elif fixed_route:
 +                    label = env.teacher()
@@ -182,10 +183,14 @@
 +                        compensated=family in ("spatial", "procedural")
                      )
 -                )
++                if label_policy is not None and label_pd_fraction:
++                    label = torch.lerp(
++                        label_policy.predict_tensor(state), label, label_pd_fraction
++                    )
              if tick % 4 == 0:
                  active = torch.arange(env.n) < count if fixed_route else env.active
                  observations.append(state[active])
-@@ -162,6 +228,19 @@
+@@ -162,6 +233,19 @@
                  break
          return torch.cat(observations), torch.cat(labels)
  
@@ -205,7 +210,7 @@
      def round(
          self,
          student,
-@@ -171,17 +250,49 @@
+@@ -171,17 +255,55 @@
          sample_count=None,
          updates=None,
          restart=False,
@@ -214,6 +219,7 @@
 +        *,
 +        preceding_replay_shift=0,
 +        preceding_label_policy=None,
++        anchor_label_policies=None,
      ):
 +        collection_started = perf_counter()
          replay = self.train["replay"]
@@ -232,6 +238,11 @@
 +                or level - 1 not in previous_anchor_indices
 +            ):
 +                raise ValueError("Preceding-level replay requires a preceding anchor")
++        label_policies = dict(anchor_label_policies or {})
++        if preceding_label_policy is not None:
++            label_policies[level - 1] = (preceding_label_policy, 0.0)
++        if not label_policies.keys() <= set(previous_anchor_indices):
++            raise ValueError("Label overrides require accepted replay anchors")
          teacher_rollout = iteration < 2 or restart
          # The first batch for each level comes from the teacher. Successive batches label student visits.
          design = [(level, n_current, None if teacher_rollout else student)]
@@ -256,7 +267,7 @@
          design.append(
              (
                  self.archived_tasks[(iteration + level) % len(self.archived_tasks)],
-@@ -189,10 +300,33 @@
+@@ -189,10 +311,35 @@
                  None,
              )
          )
@@ -277,24 +288,26 @@
 +        replay_groups = []
 +        for i, (kind, count, pilot) in enumerate(design):
 +            group_seed = seed + 719 * i
-+            uses_frozen_labels = (
-+                kind == level - 1 and preceding_label_policy is not None
-+            )
 +            label_options = {}
-+            if uses_frozen_labels:
-+                label_options["label_policy"] = preceding_label_policy
++            label_source = "default_teacher"
++            pd_fraction = None
++            if kind in label_policies:
++                policy, pd_fraction = label_policies[kind]
++                label_options = {"label_policy": policy, "label_pd_fraction": pd_fraction}
++                label_source = "mixed_actor_pd" if pd_fraction else "frozen_actor"
 +            chunks.append(self.collect(kind, count, group_seed, pilot, **label_options))
 +            group_name = self.levels[kind][1]["id"] if isinstance(kind, int) else kind
 +            replay_groups.append({
 +                "group": group_name,
 +                "episodes": count,
 +                "seed": group_seed,
-+                "label_source": "frozen_actor" if uses_frozen_labels else "default_teacher",
++                "label_source": label_source,
++                **({"pd_fraction": pd_fraction} if pd_fraction else {}),
 +            })
          # Match the rollout proportions when sampling labels from different-length tasks.
          per_episode = min(
              len(chunk[0]) // count for chunk, (_, count, _) in zip(chunks, design)
-@@ -206,31 +340,43 @@
+@@ -206,31 +353,43 @@
              )
          )
          torch.manual_seed(seed + 17)
@@ -354,7 +367,7 @@
                  if not env.active.any():
                      break
              for slot, row in enumerate(env.cases()):
-@@ -239,6 +385,12 @@
+@@ -239,6 +398,12 @@
          return report(rows, duration(stage, case)), rows
  
      def archived_scores(self, actor, settings):
@@ -367,7 +380,7 @@
          return {
              task: integrated.summarize_all(
                  {
-@@ -261,7 +413,8 @@
+@@ -261,7 +426,8 @@
                  "model": student.state_dict(),
                  "model_config": self.model_config,
                  "profile": self.profile,
@@ -377,7 +390,7 @@
                  "initialization": "random_student_teacher_supervised",
                  "training_seed": seed,
                  "accepted_level_count": level,
-@@ -321,6 +474,10 @@
+@@ -321,6 +487,10 @@
                  student, i, step - 1, rollout_seed, restart=step <= teacher_until
              )
              record["updates"].append(update)
@@ -388,7 +401,7 @@
              if step % training["checkpoint_interval_rounds"]:
                  continue
              score, _ = c.score(student, i, seeds, count)
-@@ -395,7 +552,10 @@
+@@ -395,7 +565,10 @@
      for name, policy in (("student", trained), ("archived", original), ("pd", None)):
          scores = {}
          for i, (_, level) in enumerate(c.levels):
@@ -400,7 +413,7 @@
              scores[level["id"]] = summary
              save(out / "holdout_cases" / f"{name}_{level['id']}.json", cases)
              if name == "student" and (
-@@ -487,6 +647,10 @@
+@@ -487,6 +660,10 @@
          c.args.out / "launch.json",
          {
              "mode": "from_scratch",
@@ -411,7 +424,7 @@
              "seeds": seeds,
              "config_sha256": sha256(config_snapshot.read_bytes()).hexdigest(),
              "student_initialization": "random",
-@@ -505,6 +669,14 @@
+@@ -505,6 +682,14 @@
          str(config_snapshot),
          "--out",
          str(c.args.out),
@@ -426,7 +439,7 @@
      ]
      if c.args.reference:
          options += ["--reference", str(c.args.reference)]
-@@ -550,11 +722,25 @@
+@@ -550,11 +735,25 @@
          help="Identical archived reference at an alternate path",
      )
      parser.add_argument("--seeds", nargs="+", type=int)

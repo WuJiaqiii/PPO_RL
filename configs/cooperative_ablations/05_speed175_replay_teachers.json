@@ -1,0 +1,20 @@
+{
+  "schema": "cooperative-v2-speed175-retention-v2",
+  "level": "speed_straight_175",
+  "previous_level": "speed_straight_15",
+  "confirmation_seeds": [319901, 319902],
+  "rollout_seed_base": 67400000,
+  "replicate_seed_stride": 1000000,
+  "imitation": {
+    "rounds": 4,
+    "rollout_episodes": 160,
+    "fit_batch_size": 8192,
+    "updates_per_round": 64
+  },
+  "arms": {
+    "C": {"anchor_pd_fractions": {"speed_straight_15": 0.0}, "actor_lr_scale": 1.0},
+    "D": {"anchor_pd_fractions": {"speed_straight_15": 0.0, "line_joint": 0.0, "turns_joint": 0.0}, "actor_lr_scale": 1.0},
+    "E": {"anchor_pd_fractions": {"speed_straight_15": 0.25}, "actor_lr_scale": 1.0},
+    "F": {"anchor_pd_fractions": {"speed_straight_15": 0.0}, "actor_lr_scale": 0.5}
+  }
+}

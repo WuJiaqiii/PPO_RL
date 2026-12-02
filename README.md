@@ -216,3 +216,29 @@ done
 正式运行需要与课程 YAML 匹配的历史检查点，路径可用 `--reference` 指定。GPU 用于监督更新，采样和评估使用 CPU。快速检查只收集少量新旧档轨迹并执行一次更新。可用 `--replicate 1` 和新输出目录重复全部三组，切换采样随机种子并继续使用相同的配对评估场景。
 
 每组的 `training.json` 记录实际配额、标签来源及拟合耗时。`comparison.json` 的 `passes_both_gates` 同时检查两个评估集上的新档成绩和旧档回归。查看 `old_level_regressions.speed_straight_15.p95_delta_m` 比较 15 m/s 保持能力。名义 PD 的成绩和逐场景配对摘要记录在 `pd` 和 `candidate_vs_pd`。本实验只保存新目录中的候选权重 `candidate.pt`，原进度可继续使用。默认实验预算与各组设置见 [JSON 配置](configs/cooperative_ablations/04_speed175_retention.json)。
+
+### 第 35 档的旧档教师复验
+
+[复验配置](configs/cooperative_ablations/05_speed175_replay_teachers.json)沿用 C 的回放配额及四轮训练预算。D 在轮换采到 `line_joint` 和 `turns_joint` 时也用冻结 actor 标注，E 仅在 15 m/s 以 75% 冻结 actor 和 25% 补偿 PD 线性混合动作标签，F 仅把 C 的拟合学习率减半。复验确认种子是 `319901` 和 `319902`。
+
+```bash
+run=runs/cooperative_v2_seed71_context_full_pd
+experiment=configs/cooperative_ablations/05_speed175_replay_teachers.json
+
+for arm in C D E F; do
+  CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_retention.py \
+    --experiment "$experiment" --arm "$arm" --replicate 1 \
+    --run-dir "$run" --config "$run/curriculum.yaml" --fit-device cuda \
+    --train-only --out "runs/retention_replay_${arm}" || break
+done
+```
+
+每轮权重保存为 `candidate_round_01.pt` 至 `candidate_round_04.pt`。先用 `--evaluate screen` 检查开发集的 17.5 m/s 和 15 m/s，通过后再用 `--evaluate development` 检查全套旧档及 PD 对照。选定权重后，对同一个文件运行 `--evaluate confirmation`。每次评估使用新输出路径，评估文件记录候选权重的 SHA-256。以下命令以 D 的第 4 轮为例。
+
+```bash
+python -u scripts/run_cooperative_retention.py \
+  --experiment "$experiment" --arm D --replicate 1 \
+  --run-dir "$run" --config "$run/curriculum.yaml" \
+  --candidate runs/retention_replay_D/candidate_round_04.pt \
+  --evaluate development --out runs/retention_replay_D_round4_dev
+```
