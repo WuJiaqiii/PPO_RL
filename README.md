@@ -112,3 +112,15 @@ CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_v2.py --from-scratch \
 ```
 
 将输出指向新目录。每个种子的日志会逐轮记录样本数、实际批量、采样与拟合耗时，以及 PyTorch 张量显存峰值。进程总显存以 NVIDIA 工具报告为准。采样和评估仍在 CPU 上执行。
+
+### 冻结复测卡住的档位
+
+使用种子目录里的 `progress.json` 和 `last_accepted.pt` 评估卡住的档位及旧课锚点。
+
+```bash
+python -u scripts/evaluate_cooperative_v2_entry.py \
+  --run-dir runs/cooperative_v2_cuda_seed71_large/seed_71 \
+  --out runs/cooperative_v2_seed71_frozen_entry.json
+```
+
+开发集沿用原场景和已通过旧档的回归基准。确认集默认使用新种子 `319501 319502`，旧档采用绝对成功率和安全门槛。两组都通过时，报告的 `passes_frozen_entry_check` 为 `true`。确认集也保留旧档航迹误差，供后续补训做同场景对照。此评估在 CPU 上运行，直接读取 `last_accepted.pt` 里的模型与动作配置。训练时用了不同的 YAML 时，追加 `--config` 并指定该次运行保存的 `curriculum.yaml`。

@@ -9,9 +9,12 @@
  
  import torch
  import yaml
-@@ -65,13 +67,25 @@
+@@ -63,15 +65,27 @@
+ 
+ 
  class Curriculum:
-     def __init__(self, args):
+-    def __init__(self, args):
++    def __init__(self, args, *, evaluation_checkpoint=None):
          self.args = args
 +        self.fit_device = torch.device(getattr(args, "fit_device", "cpu"))
 +        if self.fit_device.type == "cuda" and not torch.cuda.is_available():
@@ -36,17 +39,56 @@
          self.evaluation = self.plan["evaluation"]
          if (
              not self.levels
-@@ -93,6 +107,9 @@
-         self.profile = dict(
-             self.archived.profile, bc_lr=self.train["actor_learning_rate"]
-         )
+@@ -80,22 +94,33 @@
+         ):
+             raise ValueError("curriculum level list is ambiguous")
+         self.archived_tasks = self.train["replay"]["archived_tasks"]
+-        source = self.plan["initial_policy"]
+-        checkpoint = (
+-            args.repo / source["path"] if args.reference is None else args.reference
+-        )
+-        if sha256(checkpoint.read_bytes()).hexdigest() != source["sha256"]:
+-            raise ValueError(f"reference policy hash mismatch: {checkpoint}")
++        if evaluation_checkpoint is None:
++            source = self.plan["initial_policy"]
++            checkpoint = (
++                args.repo / source["path"] if args.reference is None else args.reference
++            )
++            if sha256(checkpoint.read_bytes()).hexdigest() != source["sha256"]:
++                raise ValueError(f"reference policy hash mismatch: {checkpoint}")
+         integrated.configure(args.repo)
+-        self.archived = integrated.Suite(
+-            HERE / "integrated_flight_plan.json", checkpoint
+-        )
+-        self.profile = dict(
+-            self.archived.profile, bc_lr=self.train["actor_learning_rate"]
+-        )
+-        self.cfg = self.archived.cfg
+-        self.model_config = self.archived.source["model_config"]
+-        if source["archived_observation_dim"] != OBS_DIM:
++        if evaluation_checkpoint is None:
++            self.archived = integrated.Suite(
++                HERE / "integrated_flight_plan.json", checkpoint
++            )
++            self.profile = dict(
++                self.archived.profile, bc_lr=self.train["actor_learning_rate"]
++            )
++            self.cfg = self.archived.cfg
++            self.model_config = self.archived.source["model_config"]
++            observation_dim = source["archived_observation_dim"]
++        else:
++            self.profile = dict(evaluation_checkpoint["profile"])
++            self.cfg = fixed.load_config()
++            self.model_config = evaluation_checkpoint["model_config"]
++            observation_dim = evaluation_checkpoint["observation_dim"]
 +        fit_batch_size = getattr(args, "fit_batch_size", None)
 +        if fit_batch_size is not None:
 +            self.profile["bc_batch_size"] = fit_batch_size
-         self.cfg = self.archived.cfg
-         self.model_config = self.archived.source["model_config"]
-         if source["archived_observation_dim"] != OBS_DIM:
-@@ -104,10 +121,21 @@
++        if observation_dim != OBS_DIM:
+             raise ValueError("incompatible reference observation interface")
+ 
+     def new_policy(self, seed):
+@@ -104,10 +129,21 @@
              OBS_DIM, OBS_DIM, self.model_config, create_optimizers=False
          )
  
@@ -70,7 +112,7 @@
          )
  
      @torch.no_grad()
-@@ -162,6 +190,19 @@
+@@ -162,6 +198,19 @@
                  break
          return torch.cat(observations), torch.cat(labels)
  
@@ -90,7 +132,7 @@
      def round(
          self,
          student,
-@@ -172,11 +213,14 @@
+@@ -172,11 +221,14 @@
          updates=None,
          restart=False,
      ):
@@ -105,7 +147,7 @@
          teacher_rollout = iteration < 2 or restart
          # The first batch for each level comes from the teacher. Successive batches label student visits.
          design = [(level, n_current, None if teacher_rollout else student)]
-@@ -206,24 +250,39 @@
+@@ -206,24 +258,39 @@
              )
          )
          torch.manual_seed(seed + 17)
@@ -155,7 +197,7 @@
              for _ in range(env.steps):
                  action = (
                      env.teacher()
-@@ -321,6 +380,10 @@
+@@ -321,6 +388,10 @@
                  student, i, step - 1, rollout_seed, restart=step <= teacher_until
              )
              record["updates"].append(update)
@@ -166,7 +208,7 @@
              if step % training["checkpoint_interval_rounds"]:
                  continue
              score, _ = c.score(student, i, seeds, count)
-@@ -395,7 +458,10 @@
+@@ -395,7 +466,10 @@
      for name, policy in (("student", trained), ("archived", original), ("pd", None)):
          scores = {}
          for i, (_, level) in enumerate(c.levels):
@@ -178,7 +220,7 @@
              scores[level["id"]] = summary
              save(out / "holdout_cases" / f"{name}_{level['id']}.json", cases)
              if name == "student" and (
-@@ -487,6 +553,10 @@
+@@ -487,6 +561,10 @@
          c.args.out / "launch.json",
          {
              "mode": "from_scratch",
@@ -189,7 +231,7 @@
              "seeds": seeds,
              "config_sha256": sha256(config_snapshot.read_bytes()).hexdigest(),
              "student_initialization": "random",
-@@ -505,6 +575,14 @@
+@@ -505,6 +583,14 @@
          str(config_snapshot),
          "--out",
          str(c.args.out),
@@ -204,7 +246,7 @@
      ]
      if c.args.reference:
          options += ["--reference", str(c.args.reference)]
-@@ -550,11 +628,25 @@
+@@ -550,11 +636,25 @@
          help="Identical archived reference at an alternate path",
      )
      parser.add_argument("--seeds", nargs="+", type=int)
