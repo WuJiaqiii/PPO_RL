@@ -1,0 +1,19 @@
+{
+  "schema": "cooperative-v2-speed175-retention-v1",
+  "level": "speed_straight_175",
+  "previous_level": "speed_straight_15",
+  "confirmation_seeds": [319801, 319802],
+  "rollout_seed_base": 67400000,
+  "replicate_seed_stride": 1000000,
+  "imitation": {
+    "rounds": 4,
+    "rollout_episodes": 160,
+    "fit_batch_size": 8192,
+    "updates_per_round": 64
+  },
+  "arms": {
+    "A": {"preceding_replay_shift": 0, "preceding_labels": "pd"},
+    "B": {"preceding_replay_shift": 16, "preceding_labels": "pd"},
+    "C": {"preceding_replay_shift": 0, "preceding_labels": "frozen_actor"}
+  }
+}

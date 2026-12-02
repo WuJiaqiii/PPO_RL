@@ -186,3 +186,33 @@ CUDA_VISIBLE_DEVICES=0 python -u scripts/continue_cooperative_v2.py \
 沿用原 V2 YAML 和历史参考检查点。历史检查点在其他位置时追加 `--reference`。迁移结果和候选校验值写入 `migration.json`。后续使用与 02 对照相同的确认种子，保留独立终验的预留种子。52 档全部通过后，照常生成 `pd_comparison.json` 与 `study_results.json`。
 
 如果后续在门槛处停下，可以把 `--run-dir` 指向新的已停止目录，用新的 `--out` 再次续跑。入口会按保存的检查点识别 28 维观测，同时继承确认种子。
+
+### 第 35 档的 15 m/s 保持能力实验
+
+用已通过第 34 档的 28 维 actor，从同一 `last_accepted.pt` 启动三组 17.5 m/s 单机航线仿真。每组训练 4 轮，每轮采集 160 回合，执行 64 次监督更新，每批最多 8,192 条标签。开发集沿用课程配置，确认集使用 `319801` 和 `319802`。两组评估各 64 回合，并使用相同场景对比名义 PD。旧档回归按原课程容差评估。
+
+| 组 | 17.5 m/s | 15 m/s | 更早锚点 | 历史场景 | 15 m/s 标签 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| A | 80 | 24 | 24 | 32 | 补偿 PD |
+| B | 64 | 40 | 24 | 32 | 补偿 PD |
+| C | 80 | 24 | 24 | 32 | 初始冻结 actor |
+
+在仓库根目录运行。将 `run` 指向包含 `progress.json`、`last_accepted.pt` 和 `curriculum.yaml` 的种子目录。
+
+```bash
+run=runs/cooperative_v2_seed71_context_full_pd
+
+CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_retention.py \
+  --arm C --run-dir "$run" --config "$run/curriculum.yaml" \
+  --fit-device cuda --smoke --out runs/retention_175_smoke
+
+for arm in A B C; do
+  CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_retention.py \
+    --arm "$arm" --run-dir "$run" --config "$run/curriculum.yaml" \
+    --fit-device cuda --out "runs/retention_175_${arm}" || break
+done
+```
+
+正式运行需要与课程 YAML 匹配的历史检查点，路径可用 `--reference` 指定。GPU 用于监督更新，采样和评估使用 CPU。快速检查只收集少量新旧档轨迹并执行一次更新。可用 `--replicate 1` 和新输出目录重复全部三组，切换采样随机种子并继续使用相同的配对评估场景。
+
+每组的 `training.json` 记录实际配额、标签来源及拟合耗时。`comparison.json` 的 `passes_both_gates` 同时检查两个评估集上的新档成绩和旧档回归。查看 `old_level_regressions.speed_straight_15.p95_delta_m` 比较 15 m/s 保持能力。名义 PD 的成绩和逐场景配对摘要记录在 `pd` 和 `candidate_vs_pd`。本实验只保存新目录中的候选权重 `candidate.pt`，原进度可继续使用。默认实验预算与各组设置见 [JSON 配置](configs/cooperative_ablations/04_speed175_retention.json)。
