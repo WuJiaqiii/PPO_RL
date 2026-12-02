@@ -42,8 +42,7 @@ def settings_from(path, baseline):
     return plan
 
 
-def widened_policy(model_type, model_config, incumbent, obs_dim, torch):
-    widened = model_type(obs_dim + 3, obs_dim + 3, model_config, create_optimizers=False)
+def widened_policy(widened, incumbent, torch):
     weights = dict(incumbent.state_dict())
     for key in ("actor.0.weight", "critic.0.weight"):
         existing = weights[key]
@@ -108,29 +107,15 @@ def run(args, plan, utilities, torch, residual_module):
         raise ValueError("The residual PPO experiment uses CPU for rollouts and fitting")
 
     class StudyCurriculum(utilities.Curriculum):
-        conditioned_actor = None
-
-        def encode_observation(self, state, env):
-            if not uses_context:
-                return state
-            scale = torch.as_tensor(
-                getattr(env, "scale", self.profile["velocity_scale"]),
-                dtype=state.dtype, device=state.device,
-            )
-            base_scale = state.new_tensor(self.profile["velocity_scale"])
-            context = (scale / base_scale).log2().expand(len(state), 3)
-            return torch.cat((state, context), dim=1)
-
         def policy_action(self, actor, env):
             if isinstance(actor, residual_module.ResidualPolicy):
                 return actor.action(env)
-            if actor is self.conditioned_actor and actor is not None:
-                return super().policy_action(actor, env)
-            return env.teacher() if actor is None else actor.predict_tensor(env.observation)
+            return super().policy_action(actor, env)
 
     fit = plan.get("imitation", {})
     context = SimpleNamespace(
         repo=REPO, config=args.config, reference=args.reference, fit_device=args.fit_device,
+        action_context=uses_context,
         rollout_episodes=fit.get("rollout_episodes"), fit_batch_size=fit.get("fit_batch_size"),
         fit_updates_per_round=fit.get("updates_per_round"),
     )
@@ -151,16 +136,12 @@ def run(args, plan, utilities, torch, residual_module):
         raise ValueError("The confirmation split must have the required number of distinct unused seeds")
     seed = progress["seed"]
     start_seed = plan["rollout_seed"] + seed * 10000
-    incumbent = course.new_policy(seed)
+    incumbent = course.new_policy(seed, action_context=False)
     incumbent.load_state_dict(checkpoint["model"])
     if is_residual:
         candidate = residual_module.ResidualPolicy(course, plan["ppo"], checkpoint["observation_dim"])
     elif uses_context:
-        candidate = widened_policy(
-            utilities.fixed.AsymmetricPPO, course.model_config, incumbent,
-            checkpoint["observation_dim"], torch,
-        )
-        course.conditioned_actor = candidate
+        candidate = widened_policy(course.new_policy(seed), incumbent, torch)
     else:
         candidate = course.new_policy(seed)
         candidate.load_state_dict(checkpoint["model"])

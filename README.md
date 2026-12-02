@@ -170,3 +170,19 @@ done
 `--baseline` 用同一训练预算和种子跑原模仿流程，两组模仿实验可以共用这份对照。模仿实验可追加 `--fit-device cuda`，历史参考检查点在其他位置时追加 `--reference`。残差 PPO 在 CPU 上运行。三个配置都能加 `--smoke` 做小批量接口检查，使用新输出目录。冒烟测试直接使用输入检查点里的模型设置，跳过完整对照评估。
 
 `comparison.json` 记录新档的候选与 PD 配对结果，以及各旧档回归和双组门槛。`candidate.pt` 保存实验模型，`training.json` 记录实际更新预算。两组模仿实验使用相同预算，残差 PPO 使用独立的在线采样预算。
+
+### 用动作缩放入观测策略继续第 30 档
+
+将通过对照的 `02_action_context` 候选接入原 V2 续跑。启动时检查候选与第 29 档源检查点及课程配置是否匹配，再用候选实际权重复测第 30 档和旧档。确认集的旧档误差与第 29 档原策略在同一批场景上的结果比较。两组门槛通过后保存 28 维检查点，从第 31 档继续。
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python -u scripts/continue_cooperative_v2.py \
+  --run-dir runs/cooperative_v2_seed71_full_pd \
+  --action-context-candidate runs/ablation_02_action_context/candidate.pt \
+  --fit-device cuda \
+  --out runs/cooperative_v2_seed71_context_full_pd
+```
+
+沿用原 V2 YAML 和历史参考检查点。历史检查点在其他位置时追加 `--reference`。迁移结果和候选校验值写入 `migration.json`。后续使用与 02 对照相同的确认种子，保留独立终验的预留种子。52 档全部通过后，照常生成 `pd_comparison.json` 与 `study_results.json`。
+
+如果后续在门槛处停下，可以把 `--run-dir` 指向新的已停止目录，用新的 `--out` 再次续跑。入口会按保存的检查点识别 28 维观测，同时继承确认种子。

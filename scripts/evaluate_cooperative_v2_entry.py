@@ -132,7 +132,10 @@ def evaluate(args, utilities, torch):
     ):
         raise ValueError("Checkpoint, curriculum and progress do not describe the same accepted run")
     curriculum = utilities.Curriculum(
-        SimpleNamespace(repo=REPO, config=args.config), evaluation_checkpoint=checkpoint
+        SimpleNamespace(
+            repo=REPO, config=args.config, action_context=checkpoint.get("action_context", False)
+        ),
+        evaluation_checkpoint=checkpoint,
     )
     blocked, baselines = accepted_anchors(curriculum, progress)
     settings = curriculum.evaluation["development"]

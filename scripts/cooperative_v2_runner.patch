@@ -9,13 +9,15 @@
  
  import torch
  import yaml
-@@ -63,15 +65,27 @@
+@@ -63,15 +65,29 @@
  
  
  class Curriculum:
 -    def __init__(self, args):
 +    def __init__(self, args, *, evaluation_checkpoint=None):
          self.args = args
++        self.action_context = bool(getattr(args, "action_context", False))
++        self.observation_dim = OBS_DIM + (3 if self.action_context else 0)
 +        self.fit_device = torch.device(getattr(args, "fit_device", "cpu"))
 +        if self.fit_device.type == "cuda" and not torch.cuda.is_available():
 +            raise RuntimeError(
@@ -39,7 +41,7 @@
          self.evaluation = self.plan["evaluation"]
          if (
              not self.levels
-@@ -80,22 +94,33 @@
+@@ -80,38 +96,84 @@
          ):
              raise ValueError("curriculum level list is ambiguous")
          self.archived_tasks = self.train["replay"]["archived_tasks"]
@@ -84,15 +86,27 @@
 +        fit_batch_size = getattr(args, "fit_batch_size", None)
 +        if fit_batch_size is not None:
 +            self.profile["bc_batch_size"] = fit_batch_size
-+        if observation_dim != OBS_DIM:
++        source_has_context = evaluation_checkpoint is not None and evaluation_checkpoint.get(
++            "action_context", False
++        )
++        expected_dim = OBS_DIM + (3 if source_has_context else 0)
++        if observation_dim != expected_dim:
              raise ValueError("incompatible reference observation interface")
  
-     def new_policy(self, seed):
-@@ -104,14 +129,33 @@
-             OBS_DIM, OBS_DIM, self.model_config, create_optimizers=False
-         )
- 
+-    def new_policy(self, seed):
++    def new_policy(self, seed, *, action_context=None):
+         torch.manual_seed(seed)
+-        return fixed.AsymmetricPPO(
+-            OBS_DIM, OBS_DIM, self.model_config, create_optimizers=False
+-        )
+-
 -    def environment(self, index, count, seed, holdout=False):
++        enabled = self.action_context if action_context is None else action_context
++        dim = OBS_DIM + (3 if enabled else 0)
++        policy = fixed.AsymmetricPPO(dim, dim, self.model_config, create_optimizers=False)
++        policy.cooperative_action_context = enabled
++        return policy
++
 +    def environment(
 +        self, index, count, seed, holdout=False, use_archived_velocity_scale=False
 +    ):
@@ -113,12 +127,22 @@
 +        )
 +
 +    def encode_observation(self, state, env):
-+        return state
++        if not self.action_context:
++            return state
++        base_scale = state.new_tensor(self.profile["velocity_scale"])
++        scale = torch.as_tensor(
++            getattr(env, "scale", base_scale), dtype=state.dtype, device=state.device
++        )
++        context = (scale / base_scale).log2().expand(len(state), 3)
++        return torch.cat((state, context), dim=1)
 +
 +    def policy_action(self, actor, env):
 +        if actor is None:
 +            return env.teacher()
-+        return actor.predict_tensor(self.encode_observation(env.observation, env))
++        state = env.observation
++        if getattr(actor, "cooperative_action_context", False):
++            state = self.encode_observation(state, env)
++        return actor.predict_tensor(state)
  
      @torch.no_grad()
 -    def collect(self, group, count, seed, student=None):
@@ -126,7 +150,7 @@
          if isinstance(group, int):
              env = self.environment(group, count, seed)
              fixed_route = False
-@@ -132,8 +176,11 @@
+@@ -132,8 +194,11 @@
          observations, labels = [], []
          jitter = torch.Generator().manual_seed(seed + 78199)
          steps = env.steps if fixed_route or fresh else integrated.memory.NSTEP
@@ -138,7 +162,7 @@
              if tick % 4 == 0 or student is None:
                  label = (
                      env.teacher()
-@@ -162,6 +209,19 @@
+@@ -162,6 +227,19 @@
                  break
          return torch.cat(observations), torch.cat(labels)
  
@@ -158,7 +182,7 @@
      def round(
          self,
          student,
-@@ -171,17 +231,37 @@
+@@ -171,17 +249,37 @@
          sample_count=None,
          updates=None,
          restart=False,
@@ -197,7 +221,7 @@
          design.append(
              (
                  self.archived_tasks[(iteration + level) % len(self.archived_tasks)],
-@@ -189,6 +269,15 @@
+@@ -189,6 +287,15 @@
                  None,
              )
          )
@@ -213,7 +237,7 @@
          chunks = [
              self.collect(kind, count, seed + 719 * i, pilot)
              for i, (kind, count, pilot) in enumerate(design)
-@@ -206,31 +295,41 @@
+@@ -206,31 +313,41 @@
              )
          )
          torch.manual_seed(seed + 17)
@@ -271,7 +295,30 @@
                  if not env.active.any():
                      break
              for slot, row in enumerate(env.cases()):
-@@ -321,6 +420,10 @@
+@@ -239,6 +356,12 @@
+         return report(rows, duration(stage, case)), rows
+ 
+     def archived_scores(self, actor, settings):
++        if getattr(actor, "cooperative_action_context", False):
++            predict = actor.predict_tensor
++            # The archived task suite uses the unmodified base velocity scale.
++            actor = SimpleNamespace(
++                predict_tensor=lambda state: predict(self.encode_observation(state, None))
++            )
+         return {
+             task: integrated.summarize_all(
+                 {
+@@ -261,7 +384,8 @@
+                 "model": student.state_dict(),
+                 "model_config": self.model_config,
+                 "profile": self.profile,
+-                "observation_dim": OBS_DIM,
++                "observation_dim": self.observation_dim,
++                **({"action_context": True} if self.action_context else {}),
+                 "initialization": "random_student_teacher_supervised",
+                 "training_seed": seed,
+                 "accepted_level_count": level,
+@@ -321,6 +445,10 @@
                  student, i, step - 1, rollout_seed, restart=step <= teacher_until
              )
              record["updates"].append(update)
@@ -282,7 +329,7 @@
              if step % training["checkpoint_interval_rounds"]:
                  continue
              score, _ = c.score(student, i, seeds, count)
-@@ -395,7 +498,10 @@
+@@ -395,7 +523,10 @@
      for name, policy in (("student", trained), ("archived", original), ("pd", None)):
          scores = {}
          for i, (_, level) in enumerate(c.levels):
@@ -294,7 +341,7 @@
              scores[level["id"]] = summary
              save(out / "holdout_cases" / f"{name}_{level['id']}.json", cases)
              if name == "student" and (
-@@ -487,6 +593,10 @@
+@@ -487,6 +618,10 @@
          c.args.out / "launch.json",
          {
              "mode": "from_scratch",
@@ -305,7 +352,7 @@
              "seeds": seeds,
              "config_sha256": sha256(config_snapshot.read_bytes()).hexdigest(),
              "student_initialization": "random",
-@@ -505,6 +615,14 @@
+@@ -505,6 +640,14 @@
          str(config_snapshot),
          "--out",
          str(c.args.out),
@@ -320,7 +367,7 @@
      ]
      if c.args.reference:
          options += ["--reference", str(c.args.reference)]
-@@ -550,11 +668,25 @@
+@@ -550,11 +693,25 @@
          help="Identical archived reference at an alternate path",
      )
      parser.add_argument("--seeds", nargs="+", type=int)

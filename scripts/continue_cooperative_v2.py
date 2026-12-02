@@ -112,7 +112,7 @@ def try_level(curriculum, actor, index, record, cache, dev_anchors, confirm_anch
             "current": saved_report["development"]["current"]["metrics"],
             "development": saved_report["development"],
             "confirmation": saved_report["confirmation"],
-            "source": "verified_entry_report",
+            "source": saved_report.get("source", "verified_entry_report"),
         }
     else:
         entry = gate_candidate(
@@ -146,17 +146,20 @@ def try_level(curriculum, actor, index, record, cache, dev_anchors, confirm_anch
     return cache, None
 
 
-def continue_levels(curriculum, actor, progress, start, args, utilities, saved_report):
+def continue_levels(
+    curriculum, actor, progress, start, args, utilities, saved_report,
+    *, initial_confirmation_baselines=None, initial_cache=None,
+):
     dev_baselines = {
         index: level["checks"][-1]["current"]
         for index, level in enumerate(progress["levels"][:start])
     }
-    confirm_baselines = {}
+    confirm_baselines = dict(initial_confirmation_baselines or {})
     prefix = progress["levels"][:start]
     for index, level in enumerate(prefix):
         confirmation = level["checks"][-1].get("confirmation")
         if confirmation and list(confirmation["seeds"]) == list(args.confirmation_seeds):
-            confirm_baselines[index] = confirmation["current"]["metrics"]
+            confirm_baselines.setdefault(index, confirmation["current"]["metrics"])
     if saved_report is not None:
         by_name = saved_report["confirmation"]["previous"]
         for index in anchor_indices(curriculum, start):
@@ -168,7 +171,7 @@ def continue_levels(curriculum, actor, progress, start, args, utilities, saved_r
     progress.pop("blocked_level", None)
     curriculum.snapshot(args.out / "last_accepted.pt", actor, args.seed, start)
     write_json(args.out / "progress.json", progress)
-    cache = EvaluationCache(curriculum)
+    cache = initial_cache if initial_cache is not None else EvaluationCache(curriculum)
     count = curriculum.evaluation["development"]["episodes_per_seed_per_level"]
     for index in range(start, len(curriculum.levels)):
         stage, level = curriculum.levels[index]
@@ -222,14 +225,64 @@ def write_pd_comparison(out, evaluation, levels, seed, certified):
     })
 
 
+
+def check_action_context_candidate(candidate, source, identity, blocked_level):
+    expected = {
+        "schema": "cooperative-v2-experiment-candidate-v1",
+        "method": "action_context",
+        "level": "speed_straight_05",
+        "smoke": False,
+        "training_seed": identity["training_seed"],
+        "checkpoint_sha256": identity["checkpoint_sha256"],
+        "curriculum_sha256": identity["curriculum_sha256"],
+        "observation_dim": source["observation_dim"] + 3,
+    }
+    if (
+        source.get("action_context")
+        or blocked_level != expected["level"]
+        or any(candidate.get(key) != value for key, value in expected.items())
+        or candidate["model_config"] != source["model_config"]
+        or candidate["profile"]["velocity_scale"] != source["profile"]["velocity_scale"]
+    ):
+        raise ValueError("Action-context candidate does not match the accepted V2 checkpoint")
+
+
+def assess_action_context_migration(curriculum, actor, source, index, anchors, args, utilities):
+    settings = curriculum.evaluation["development"]
+    count = settings["episodes_per_seed_per_level"]
+    cache = EvaluationCache(curriculum)
+    development = score_split(
+        cache, actor, index, anchors, settings["seeds"], settings, utilities.previous_ok
+    )
+    result = {"source": "action_context_migration", "development": development}
+    confirmation_anchors = {}
+    print(f"MIGRATION development passed={development['passed']}", flush=True)
+    if development["passed"]:
+        original = curriculum.new_policy(args.seed, action_context=False)
+        original.load_state_dict(source["model"])
+        confirmation_anchors = {
+            prior: curriculum.score(original, prior, args.confirmation_seeds, count)[0]
+            for prior in anchors
+        }
+        confirmation = score_split(
+            cache, actor, index, confirmation_anchors, args.confirmation_seeds,
+            settings, utilities.previous_ok,
+        )
+        result["confirmation"] = confirmation
+        print(f"MIGRATION confirmation passed={confirmation['passed']}", flush=True)
+    return result, confirmation_anchors, cache
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--config", type=Path, default=CONFIG)
-    parser.add_argument("--entry-report", type=Path)
+    entry = parser.add_mutually_exclusive_group()
+    entry.add_argument("--entry-report", type=Path)
+    entry.add_argument("--action-context-candidate", type=Path)
     parser.add_argument("--reference", type=Path)
-    parser.add_argument("--confirmation-seeds", type=int, nargs="+", default=[319501, 319502])
+    parser.add_argument("--confirmation-seeds", type=int, nargs="+")
     parser.add_argument("--fit-device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--rollout-episodes", type=int, default=160)
     parser.add_argument("--fit-batch-size", type=int, default=8192)
@@ -262,6 +315,18 @@ def main():
             or checkpoint.get("accepted_level_count") != progress["accepted_level_count"]
         ):
             raise ValueError("Checkpoint, curriculum and progress do not describe the same accepted run")
+        candidate = (
+            torch.load(args.action_context_candidate, map_location="cpu", weights_only=True)
+            if args.action_context_candidate else None
+        )
+        args.action_context = bool(checkpoint.get("action_context", False)) or candidate is not None
+        if args.confirmation_seeds is None:
+            if candidate is not None:
+                args.confirmation_seeds = candidate["config"]["confirmation_seeds"]
+            elif args.action_context and (args.run_dir / "launch.json").is_file():
+                args.confirmation_seeds = read_json(args.run_dir / "launch.json")["confirmation_seeds"]
+            else:
+                args.confirmation_seeds = [319501, 319502]
         curriculum = utilities.Curriculum(args)
         start, baselines = accepted_anchors(curriculum, progress)
         dev = curriculum.evaluation["development"]
@@ -284,12 +349,15 @@ def main():
                 saved, identity, baselines, curriculum.levels, dev,
                 args.confirmation_seeds, utilities.previous_ok,
             )
+        if candidate is not None:
+            check_action_context_candidate(candidate, checkpoint, identity, progress["blocked_level"])
         actor = curriculum.new_policy(args.seed)
-        actor.load_state_dict(checkpoint["model"])
+        actor.load_state_dict((candidate if candidate is not None else checkpoint)["model"])
         args.out.mkdir(parents=True)
         (args.out / "curriculum.yaml").write_bytes(args.config.read_bytes())
         write_json(args.out / "launch.json", {
             **identity,
+            "action_context": args.action_context,
             "confirmation_seeds": args.confirmation_seeds,
             "fit_device": args.fit_device,
             "rollout_episodes": args.rollout_episodes,
@@ -297,7 +365,21 @@ def main():
             "fit_updates_per_round": args.fit_updates_per_round,
             "check_every": args.check_every,
         })
-        if continue_levels(curriculum, actor, progress, start, args, utilities, saved):
+        confirmation_baselines, cache = None, None
+        if candidate is not None:
+            saved, confirmation_baselines, cache = assess_action_context_migration(
+                curriculum, actor, checkpoint, start, baselines, args, utilities
+            )
+            write_json(args.out / "migration.json", {
+                **identity, "candidate_sha256": digest(args.action_context_candidate),
+                "passed": passed(saved), **saved,
+            })
+            if not passed(saved):
+                raise SystemExit("Action-context candidate failed migration; see migration.json")
+        if continue_levels(
+            curriculum, actor, progress, start, args, utilities, saved,
+            initial_confirmation_baselines=confirmation_baselines, initial_cache=cache,
+        ):
             progress["status"] = "independent_holdout"
             write_json(args.out / "progress.json", progress)
             certified = utilities.independent(curriculum, actor, args.seed, args.out)
