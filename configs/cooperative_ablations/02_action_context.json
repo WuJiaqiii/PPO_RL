@@ -1,0 +1,16 @@
+{
+  "schema": "cooperative-v2-speed5-experiment-v1",
+  "level": "speed_straight_05",
+  "rollout_seed": 78420000,
+  "confirmation_seeds": [
+    319701,
+    319702
+  ],
+  "method": "action_context",
+  "imitation": {
+    "rounds": 4,
+    "rollout_episodes": 160,
+    "fit_batch_size": 8192,
+    "updates_per_round": 64
+  }
+}

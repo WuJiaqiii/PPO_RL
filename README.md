@@ -142,3 +142,31 @@ CUDA_VISIBLE_DEVICES=0 python -u scripts/continue_cooperative_v2.py \
 此入口先用开发集和确认集评估冻结权重。需要补训时，默认每轮采集 160 回合、最多 8,192 条样本每批、64 次监督更新，每 4 轮检查一次。已通过档的回放每轮保护直接上一档，并轮换更早的已通过锚点。历史参考检查点沿用配置路径，可用 `--reference` 指定同一文件的其他位置。
 
 所有 52 档通过后，冻结最终 actor，用预留的终验种子比较 actor、名义 PD 和历史策略。每种方法每档 128 回合。配对报告写入 `pd_comparison.json`，完整终验和旧课回归写入 `study_results.json`，逐回合结果在 `holdout_cases/`。某档在预算内无法通过时，进度记录 `stopped_at_gate`，同时保留上一次准入的 `last_accepted.pt`。
+
+### 第 30 档三组优化对照
+
+从停在 `speed_straight_05` 的 V2 种子目录启动。三组都使用相同的开发场景和新确认种子，评估候选、来档权重与名义 PD，并检查已通过档的回归。新增入口仅执行本档实验，结果和权重保存到各自的输出目录。
+
+| 配置 | 实验内容 |
+|---|---|
+| `01_protected_replay.json` | 原动作接口与原模仿学习预算，每轮至少 12 个回合固定给 `line_joint`。 |
+| `02_action_context.json` | 保持轮转回放，向 25 维观测追加 3 个动作缩放上下文。扩展权重时保留原网络输出。 |
+| `03_pd_residual_ppo.json` | 名义 PD 提供基础速度，PPO 只训练模长不超过 0.5 m/s 的速度修正。确定性策略从零修正起步。 |
+
+```bash
+run=runs/cooperative_v2_seed71_full_pd
+
+python -u scripts/run_cooperative_ablation.py \
+  --experiment configs/cooperative_ablations/01_protected_replay.json \
+  --baseline --run-dir "$run" --out runs/ablation_00_baseline
+
+for name in 01_protected_replay 02_action_context 03_pd_residual_ppo; do
+  python -u scripts/run_cooperative_ablation.py \
+    --experiment "configs/cooperative_ablations/$name.json" \
+    --run-dir "$run" --out "runs/ablation_$name"
+done
+```
+
+`--baseline` 用同一训练预算和种子跑原模仿流程，两组模仿实验可以共用这份对照。模仿实验可追加 `--fit-device cuda`，历史参考检查点在其他位置时追加 `--reference`。残差 PPO 在 CPU 上运行。三个配置都能加 `--smoke` 做小批量接口检查，使用新输出目录。冒烟测试直接使用输入检查点里的模型设置，跳过完整对照评估。
+
+`comparison.json` 记录新档的候选与 PD 配对结果，以及各旧档回归和双组门槛。`candidate.pt` 保存实验模型，`training.json` 记录实际更新预算。两组模仿实验使用相同预算，残差 PPO 使用独立的在线采样预算。

@@ -88,7 +88,7 @@
              raise ValueError("incompatible reference observation interface")
  
      def new_policy(self, seed):
-@@ -104,10 +129,21 @@
+@@ -104,14 +129,33 @@
              OBS_DIM, OBS_DIM, self.model_config, create_optimizers=False
          )
  
@@ -108,11 +108,37 @@
 +                )
          return CourseBatch(
 -            self.cfg, self.profile, self.plan, stage, level, count, seed, holdout
+-        )
 +            self.cfg, profile, self.plan, stage, level, count, seed, holdout
-         )
++        )
++
++    def encode_observation(self, state, env):
++        return state
++
++    def policy_action(self, actor, env):
++        if actor is None:
++            return env.teacher()
++        return actor.predict_tensor(self.encode_observation(env.observation, env))
  
      @torch.no_grad()
-@@ -162,6 +198,19 @@
+-    def collect(self, group, count, seed, student=None):
++    def collect(self, group, count, seed, student=None, max_steps=None):
+         if isinstance(group, int):
+             env = self.environment(group, count, seed)
+             fixed_route = False
+@@ -132,8 +176,11 @@
+         observations, labels = [], []
+         jitter = torch.Generator().manual_seed(seed + 78199)
+         steps = env.steps if fixed_route or fresh else integrated.memory.NSTEP
++        if max_steps is not None:
++            steps = min(steps, max_steps)
+         for tick in range(steps):
+             state = env.observation if fixed_route or fresh else env.obs
++            state = self.encode_observation(state, env)
+             if tick % 4 == 0 or student is None:
+                 label = (
+                     env.teacher()
+@@ -162,6 +209,19 @@
                  break
          return torch.cat(observations), torch.cat(labels)
  
@@ -132,11 +158,12 @@
      def round(
          self,
          student,
-@@ -171,17 +220,36 @@
+@@ -171,17 +231,37 @@
          sample_count=None,
          updates=None,
          restart=False,
 +        previous_anchor_indices=(),
++        protected_replay_index=None,
      ):
 +        collection_started = perf_counter()
          replay = self.train["replay"]
@@ -170,7 +197,23 @@
          design.append(
              (
                  self.archived_tasks[(iteration + level) % len(self.archived_tasks)],
-@@ -206,24 +274,39 @@
+@@ -189,6 +269,15 @@
+                 None,
+             )
+         )
++        if protected_replay_index is not None:
++            if not previous_anchor_indices or protected_replay_index not in previous_anchor_indices:
++                raise ValueError("Protected replay level must be a previous anchor")
++            if level > 1 and n_old >= 2 and protected_replay_index != level - 1:
++                old_index, old_count, pilot = design[2]
++                reserved = old_count // 2
++                if reserved and protected_replay_index != old_index:
++                    design[2] = (old_index, old_count - reserved, pilot)
++                    design.append((protected_replay_index, reserved, pilot))
+         chunks = [
+             self.collect(kind, count, seed + 719 * i, pilot)
+             for i, (kind, count, pilot) in enumerate(design)
+@@ -206,31 +295,41 @@
              )
          )
          torch.manual_seed(seed + 17)
@@ -218,9 +261,17 @@
 +                level, count, seed, holdout, use_archived_velocity_scale
 +            )
              for _ in range(env.steps):
-                 action = (
-                     env.teacher()
-@@ -321,6 +404,10 @@
+-                action = (
+-                    env.teacher()
+-                    if actor is None
+-                    else actor.predict_tensor(env.observation)
+-                )
+-                env.step(action)
++                env.step(self.policy_action(actor, env))
+                 if not env.active.any():
+                     break
+             for slot, row in enumerate(env.cases()):
+@@ -321,6 +420,10 @@
                  student, i, step - 1, rollout_seed, restart=step <= teacher_until
              )
              record["updates"].append(update)
@@ -231,7 +282,7 @@
              if step % training["checkpoint_interval_rounds"]:
                  continue
              score, _ = c.score(student, i, seeds, count)
-@@ -395,7 +482,10 @@
+@@ -395,7 +498,10 @@
      for name, policy in (("student", trained), ("archived", original), ("pd", None)):
          scores = {}
          for i, (_, level) in enumerate(c.levels):
@@ -243,7 +294,7 @@
              scores[level["id"]] = summary
              save(out / "holdout_cases" / f"{name}_{level['id']}.json", cases)
              if name == "student" and (
-@@ -487,6 +577,10 @@
+@@ -487,6 +593,10 @@
          c.args.out / "launch.json",
          {
              "mode": "from_scratch",
@@ -254,7 +305,7 @@
              "seeds": seeds,
              "config_sha256": sha256(config_snapshot.read_bytes()).hexdigest(),
              "student_initialization": "random",
-@@ -505,6 +599,14 @@
+@@ -505,6 +615,14 @@
          str(config_snapshot),
          "--out",
          str(c.args.out),
@@ -269,7 +320,7 @@
      ]
      if c.args.reference:
          options += ["--reference", str(c.args.reference)]
-@@ -550,11 +652,25 @@
+@@ -550,11 +668,25 @@
          help="Identical archived reference at an alternate path",
      )
      parser.add_argument("--seeds", nargs="+", type=int)

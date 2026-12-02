@@ -1,0 +1,27 @@
+{
+  "schema": "cooperative-v2-speed5-experiment-v1",
+  "level": "speed_straight_05",
+  "rollout_seed": 78420000,
+  "confirmation_seeds": [
+    319701,
+    319702
+  ],
+  "method": "pd_residual_ppo",
+  "ppo": {
+    "updates": 12,
+    "parallel_envs": 16,
+    "rollout_decisions": 250,
+    "minibatch_size": 512,
+    "epochs": 3,
+    "actor_lr": 0.0001,
+    "critic_lr": 0.0003,
+    "initial_std": 0.15,
+    "residual_limit_mps": 0.5,
+    "discount_time_s": 4.0,
+    "gae_lambda": 0.95,
+    "position_error_cost": 1.0,
+    "velocity_error_cost": 0.15,
+    "residual_cost": 0.05,
+    "failure_penalty": 3.0
+  }
+}
