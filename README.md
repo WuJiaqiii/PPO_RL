@@ -247,7 +247,7 @@ python -u scripts/run_cooperative_retention.py \
 
 [跨速度实验配置](configs/cooperative_ablations/06_cross_speed_transfer.json)定义四组对照和共同的评估场景。窄带组的巡航速度为 17.5 m/s，联合组采样 15.5–19.5 和 21.5–24.5 m/s。速度变化模板最多偏离巡航值 0.5 m/s，20–21 m/s 的内部区间保留给插值测试。两组分别训练全动作模型和以名义 PD 为底座的残差模型。两类模型使用同一动作缩放及相同的演示、PPO 采样和小批次预算。全动作模型从 28 维候选的 actor 权重出发，残差模型的初始确定性输出等于名义 PD。根据训练日志分别设置两类模型的探索尺度和 PPO 学习率，实际更新数和 KL 值记录在 `training.json`。
 
-从仓库根目录运行。将 `source` 指向你的 28 维 E 候选权重。训练与评估使用 CPU。每个输出目录自动保存监督拟合结束的 `bc.pt` 和 PPO 结束的 `candidate.pt`。
+从仓库根目录运行。将 `source` 指向你的 28 维 E 候选权重。训练默认使用 CPU，可追加 `--fit-device cuda` 在 GPU 上执行监督拟合和 PPO 优化。动力学采样与评估在 CPU 上运行。每个输出目录自动保存监督拟合结束的 `bc.pt` 和 PPO 结束的 `candidate.pt`。
 
 ```bash
 source=runs/speed175_E_seed71_candidate.pt
@@ -285,3 +285,21 @@ python -u scripts/run_cooperative_speed_transfer.py --source "$source" \
     runs/speed_transfer/joint_residual_*/candidate.pt \
   --out runs/speed_transfer/adapted_results
 ```
+
+#### 在 SSH 服务器上运行完整跨速度实验
+
+用服务器上安装了 CUDA 版 PyTorch 的 Python 环境。先用一组快速检查验证 CUDA 可以完成监督拟合和 PPO，再训练 6 组控制器 × 3 个种子。
+
+```bash
+source=runs/speed175_E_seed71_candidate.pt
+CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_speed_transfer.py \
+  --source "$source" train --arm joint_residual --seed 71 \
+  --fit-device cuda --smoke --out runs/speed_cuda_smoke
+
+CUDA_VISIBLE_DEVICES=0 bash scripts/run_cooperative_speed_suite.sh \
+  train "$source" runs/speed_cuda_checkpoints cuda
+bash scripts/run_cooperative_speed_suite.sh \
+  evaluate "$source" runs/speed_cuda_checkpoints runs/speed_cuda_evaluation 4
+```
+
+对已有权重直接运行 `evaluate`，传入含 18 个实验子目录的权重目录。每个子目录包含 `bc.pt` 和 `candidate.pt`。最后一个参数是并行的 CPU 评估进程数。评估同时覆盖两套配对场景、指定场景的 PPO 前后对比、冻结 E 的动作缩放复测，以及两种转弯负荷。结果和日志分别保存在 `common/`、`adapted/`、`audit/` 和 `logs/`。训练日志包含采样和拟合耗时，CUDA 运行还会记录 PyTorch 张量的显存峰值。

@@ -2,8 +2,10 @@
 
 import argparse
 from pathlib import Path
+from statistics import median
 import sys
 from tempfile import TemporaryDirectory
+from time import perf_counter
 from types import SimpleNamespace
 
 import torch
@@ -22,6 +24,8 @@ ARMS = (
     "narrow_full_adapted",
     "joint_full_adapted",
 )
+DEFAULT_BEND_RADII = (240.0, 340.0)
+CURVE_AUDIT_CASES = ("curve_24_fixed_radius", "curve_24_matched_load")
 
 
 def validate_plan(plan, course):
@@ -102,7 +106,9 @@ class ScheduledRoutes:
             if name.startswith("speed_straight_")
         )
         if len(anchors) < 2:
-            raise ValueError("The course must define at least two straight-route scales")
+            raise ValueError(
+                "The course must define at least two straight-route scales"
+            )
         self.source_speeds, self.source_scales = torch.tensor(anchors).T.contiguous()
 
     def source_action_scale(self, speed, vertical_scale):
@@ -127,7 +133,7 @@ class ScheduledRoutes:
             "speed_variation_amplitude_mps": self.plan["training"][
                 "speed_variation_amplitude_mps"
             ],
-            "bend_radius_m": [240.0, 340.0],
+            "bend_radius_m": case.get("bend_radius_m", DEFAULT_BEND_RADII),
             "bend_angle_deg": [12.0, 22.0],
         }
         stage = dict(self.stage, moving_reference_profiles={"transfer": route})
@@ -220,6 +226,18 @@ def demonstrations(policy, env, decisions):
     return torch.cat(states), torch.cat(labels)
 
 
+def separate_fit_model(rollout_model, observation_dim, device):
+    if device.type == "cpu":
+        return rollout_model
+    # Keep the sampler and its CPU RNG on the original path.
+    with torch.random.fork_rng(devices=[]):
+        model = type(rollout_model)(
+            observation_dim, observation_dim, rollout_model.config, device=device
+        )
+    model.load_state_dict(rollout_model.state_dict())
+    return model
+
+
 def train(args, routes, source, residual):
     plan = routes.plan
     train_cfg, settings = plan["training"], plan["ppo"]
@@ -228,6 +246,18 @@ def train(args, routes, source, residual):
     args.out.mkdir(parents=True, exist_ok=False)
     torch.manual_seed(args.seed)
     policy = policy_for(routes, residual.ResidualPolicy, args.arm, source)
+    fit_model = separate_fit_model(
+        policy.model, routes.course.observation_dim, torch.device(args.fit_device)
+    )
+    fit_device = fit_model.device
+    using_cuda = fit_device.type == "cuda"
+    if using_cuda:
+        torch.cuda.reset_peak_memory_stats(fit_device)
+
+    def sync_rollout_model():
+        if using_cuda:
+            policy.model.load_state_dict(fit_model.state_dict())
+
     cells = training_cells(plan, args.arm)
     first_seed = train_cfg["rollout_seed"] + args.seed * 10000
     snapshot = {
@@ -238,6 +268,7 @@ def train(args, routes, source, residual):
         "curriculum_sha256": digest(args.config),
         "source_sha256": digest(args.source),
         "smoke": args.smoke,
+        "fit_device": str(fit_device),
     }
 
     def save(name):
@@ -250,10 +281,14 @@ def train(args, routes, source, residual):
             },
         )
 
-    manifest = {**snapshot, "training_cells": cells}
+    manifest = {**snapshot, "training_cells": cells, "physics_device": "cpu"}
+    if using_cuda:
+        manifest["cuda_device_name"] = torch.cuda.get_device_name(fit_device)
     write_json(args.out / "launch.json", manifest)
+    print(f"FIT {fit_device} | simulator cpu", flush=True)
     chunks = []
     n = 4 if args.smoke else train_cfg["bc_episodes_per_cell"]
+    collection_started = perf_counter()
     for i, case in enumerate(cells[:1] if args.smoke else cells):
         env = routes.environment(case, train_cfg["horizon_s"], n, first_seed + i)
         if args.arm.endswith("_residual"):
@@ -273,18 +308,29 @@ def train(args, routes, source, residual):
         )
     states, labels = routes.api.fixed.dataset(*chunks)
     profile = dict(routes.profile, bc_batch_size=train_cfg["bc_batch_size"])
+    fit_started = perf_counter()
     stats = routes.api.fixed.fit_imitation(
-        policy.model,
-        states,
-        labels,
+        fit_model,
+        states.to(fit_device),
+        labels.to(fit_device),
         profile,
         1 if args.smoke else train_cfg["bc_updates"],
     )
-    history = {"bc": {**stats, "samples": len(states)}, "ppo": []}
+    sync_rollout_model()
+    history = {
+        "bc": {
+            **stats,
+            "samples": len(states),
+            "collection_seconds": round(fit_started - collection_started, 3),
+            "fit_seconds": round(perf_counter() - fit_started, 3),
+        },
+        "ppo": [],
+    }
     save("bc")
     write_json(args.out / "training.json", history)
     env = None
     for i in range(1 if args.smoke else settings["updates"]):
+        collection_started = perf_counter()
         cell_index = i // settings["updates_per_cell"]
         if (
             env is None
@@ -304,17 +350,19 @@ def train(args, routes, source, residual):
             settings,
             12 if args.smoke else settings["rollout_decisions"],
         )
-        stats = policy.model.update(batch)
-        if any(
-            not parameter.isfinite().all() for parameter in policy.model.parameters()
-        ):
+        fit_started = perf_counter()
+        stats = fit_model.update(batch)
+        if any(not parameter.isfinite().all() for parameter in fit_model.parameters()):
             raise FloatingPointError("PPO produced nonfinite parameters")
+        sync_rollout_model()
         history["ppo"].append(
             {
                 "update": i + 1,
                 "training_cell": cell_index + 1,
                 "transitions": len(batch.obs),
                 "terminal_episodes": terminals,
+                "collection_seconds": round(fit_started - collection_started, 3),
+                "fit_seconds": round(perf_counter() - fit_started, 3),
                 **stats,
             }
         )
@@ -323,7 +371,22 @@ def train(args, routes, source, residual):
             f"PPO arm={args.arm} seed={args.seed} update={i + 1} rows={len(batch.obs)}",
             flush=True,
         )
+    if using_cuda:
+        history["peak_cuda_allocated_mib"] = round(
+            torch.cuda.max_memory_allocated(fit_device) / (1024**2), 2
+        )
+        write_json(args.out / "training.json", history)
     save("candidate")
+
+
+def peak_reference_lateral_acceleration(env):
+    velocity = env.vel[:, :, :2]
+    direction = velocity / velocity.norm(dim=-1, keepdim=True).clamp_min(1e-7)
+    acceleration = env.acc[:, :, :2]
+    lateral = (
+        acceleration - (acceleration * direction).sum(dim=-1, keepdim=True) * direction
+    )
+    return lateral.norm(dim=-1).amax(dim=0)
 
 
 @torch.no_grad()
@@ -335,6 +398,7 @@ def score(routes, case, action, smoke, seeds=None):
         n = 4 if smoke else settings["episodes_per_seed"]
         horizon = 4.0 if smoke else settings["horizon_s"]
         env = routes.environment(case, horizon, n, seed)
+        reference_lateral = peak_reference_lateral_acceleration(env)
         ticks = torch.zeros(n, dtype=torch.long)
         raw_clips = torch.zeros_like(ticks)
         low_clips = torch.zeros_like(ticks)
@@ -357,6 +421,7 @@ def score(routes, case, action, smoke, seeds=None):
                     "velocity_command_saturation_fraction": int(raw_clips[slot])
                     / count,
                     "ctbr_command_saturation_fraction": int(low_clips[slot]) / count,
+                    "peak_reference_lateral_mps2": float(reference_lateral[slot]),
                 }
             )
     summary = routes.api.report(rows, settings["horizon_s"])
@@ -365,7 +430,51 @@ def score(routes, case, action, smoke, seeds=None):
         "ctbr_command_saturation_fraction",
     ):
         summary[f"mean_{key}"] = sum(row[key] for row in rows) / len(rows)
+    summary["median_peak_reference_lateral_mps2"] = median(
+        row["peak_reference_lateral_mps2"] for row in rows
+    )
     return summary, rows
+
+
+def selected_cases(settings, name):
+    if name is None:
+        return settings["cases"]
+    cases = {case["id"]: case for case in settings["cases"]}
+    if name in cases:
+        return [cases[name]]
+    if name not in CURVE_AUDIT_CASES:
+        raise ValueError(f"Unknown evaluation case: {name}")
+    base = cases["held_two_bends_205"]
+    speed = cases["within_range_24"]["speed_band_mps"]
+    ratio = (speed[0] / base["speed_band_mps"][0]) ** 2
+    if name == "curve_24_fixed_radius":
+        ratio = 1.0
+    return [
+        {
+            **base,
+            "id": name,
+            "speed_band_mps": speed,
+            "bend_radius_m": [radius * ratio for radius in DEFAULT_BEND_RADII],
+        }
+    ]
+
+
+def frozen_scale_audit(routes, source):
+    actor = routes.course.new_policy(71)
+    actor.load_state_dict(source["model"])
+    actor.eval()
+
+    def common(env):
+        return routes.course.policy_action(actor, env)
+
+    def native(env):
+        if env.clock == 0:
+            scale = env.source_action_scale[0]
+            env.scale = scale
+            env.profile = dict(env.profile, velocity_scale=scale.tolist())
+        return common(env)
+
+    return {"frozen_E_native": native, "frozen_E_common": common}
 
 
 def evaluate(args, routes, source, residual):
@@ -378,14 +487,14 @@ def evaluate(args, routes, source, residual):
         or set(seeds) & set(routes.plan["training"]["seeds"])
     ):
         raise ValueError("Evaluation requires at least two distinct non-training seeds")
-    cases = [
-        case for case in settings["cases"] if not args.case or case["id"] == args.case
-    ]
-    if not cases:
-        raise ValueError("Unknown evaluation case")
+    cases = selected_cases(settings, args.case)
     policies = {"pd": lambda env: env.teacher()}
     if args.compensated_pd:
         policies["compensated_pd"] = lambda env: env.teacher(compensate=True)
+    if args.frozen_scale_audit:
+        if args.case != "anchor_175":
+            raise ValueError("--frozen-scale-audit requires --case anchor_175")
+        policies.update(frozen_scale_audit(routes, source))
     identities = {}
     for path in args.checkpoints:
         saved = torch.load(path, map_location="cpu", weights_only=True)
@@ -451,15 +560,25 @@ def main():
     training = mode.add_parser("train")
     training.add_argument("--arm", choices=ARMS, required=True)
     training.add_argument("--seed", type=int, default=71)
+    training.add_argument("--fit-device", choices=("cpu", "cuda"), default="cpu")
     testing = mode.add_parser("evaluate")
     testing.add_argument("--checkpoints", type=Path, nargs="*", default=[])
     testing.add_argument("--case")
     testing.add_argument("--eval-seeds", type=int, nargs="+")
     testing.add_argument("--compensated-pd", action="store_true")
+    testing.add_argument("--frozen-scale-audit", action="store_true")
     for sub in (training, testing):
         sub.add_argument("--out", type=Path, required=True)
         sub.add_argument("--smoke", action="store_true")
     args = cli.parse_args()
+    if (
+        args.mode == "train"
+        and args.fit_device == "cuda"
+        and not torch.cuda.is_available()
+    ):
+        cli.error(
+            "--fit-device cuda requires CUDA-enabled PyTorch and a visible NVIDIA GPU"
+        )
     sys.path.insert(0, str(REPO))
     import cooperative_residual_ppo as residual
 
