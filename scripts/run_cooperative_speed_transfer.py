@@ -212,7 +212,18 @@ class ScheduledRoutes:
                 plan, sensor_delay_model=dict(delay_model, profiles_ms=profiles)
             )
             level["sensor_delay"] = "supplement_fixed_delay"
-        env = self.api.CourseBatch(
+        env = self.make_batch(plan, stage, level, case, count, seed)
+        low, high = case["speed_band_mps"]
+        speed = (
+            env.vel[0].norm(dim=1) if low != high else env.vel.new_full((count,), low)
+        )
+        env.source_action_scale = self.source_action_scale(
+            speed, self.profile["velocity_scale"][2]
+        )
+        return env
+
+    def make_batch(self, plan, stage, level, case, count, seed):
+        return self.api.CourseBatch(
             self.course.cfg,
             self.profile,
             plan,
@@ -222,14 +233,6 @@ class ScheduledRoutes:
             seed,
             False,
         )
-        low, high = case["speed_band_mps"]
-        speed = (
-            env.vel[0].norm(dim=1) if low != high else env.vel.new_full((count,), low)
-        )
-        env.source_action_scale = self.source_action_scale(
-            speed, self.profile["velocity_scale"][2]
-        )
-        return env
 
 
 def policy_for(routes, base, arm, source):
@@ -260,10 +263,7 @@ def policy_for(routes, base, arm, source):
                         -0.99, 0.99
                     )
                 return teacher
-            delta = (teacher - nominal) * env.scale / self.residual_limit_mps
-            return delta / torch.linalg.vector_norm(
-                delta, dim=1, keepdim=True
-            ).clamp_min(1.0)
+            return super().label(env, teacher, nominal)
 
     settings = dict(routes.plan["ppo"])
     if not has_residual:
@@ -285,10 +285,10 @@ def policy_for(routes, base, arm, source):
 def demonstrations(policy, env, decisions):
     states, labels = [], []
     for tick in range(min(decisions, env.steps)):
-        teacher = env.teacher(compensate=True)
+        teacher = policy.training_teacher(env)
         if tick % 4 == 0:
             states.append(policy.observe(env)[env.active])
-            labels.append(policy.label(env, teacher, env.teacher())[env.active])
+            labels.append(policy.label(env, teacher, policy.baseline(env))[env.active])
         env.step(teacher)
         if not env.active.any():
             break
@@ -307,16 +307,25 @@ def separate_fit_model(rollout_model, observation_dim, device):
     return model
 
 
-def train(args, routes, source, residual):
+def train(
+    args,
+    routes,
+    source,
+    residual,
+    *,
+    policy_factory=policy_for,
+    cell_factory=training_cells,
+    schema="cooperative-speed-transfer-candidate-v1",
+):
     plan = routes.plan
     train_cfg, settings = plan["training"], plan["ppo"]
     if args.seed not in train_cfg["seeds"]:
         raise ValueError("Training seed is outside the declared protocol")
     args.out.mkdir(parents=True, exist_ok=False)
     torch.manual_seed(args.seed)
-    policy = policy_for(routes, residual.ResidualPolicy, args.arm, source)
+    policy = policy_factory(routes, residual.ResidualPolicy, args.arm, source)
     fit_model = separate_fit_model(
-        policy.model, routes.course.observation_dim, torch.device(args.fit_device)
+        policy.model, policy.observation_dim, torch.device(args.fit_device)
     )
     fit_device = fit_model.device
     using_cuda = fit_device.type == "cuda"
@@ -327,10 +336,10 @@ def train(args, routes, source, residual):
         if using_cuda:
             policy.model.load_state_dict(fit_model.state_dict())
 
-    cells = training_cells(plan, args.arm)
+    cells = cell_factory(plan, args.arm)
     first_seed = train_cfg["rollout_seed"] + args.seed * 10000
     snapshot = {
-        "schema": "cooperative-speed-transfer-candidate-v1",
+        "schema": schema,
         "arm": args.arm,
         "seed": args.seed,
         "plan_sha256": digest(args.experiment),
@@ -364,7 +373,7 @@ def train(args, routes, source, residual):
         env = routes.environment(case, train_cfg["horizon_s"], n, first_seed + i)
         if args.arm.endswith("_residual"):
             torch.testing.assert_close(
-                policy.action(env), env.teacher(), atol=0, rtol=0
+                policy.action(env), policy.baseline(env), atol=0, rtol=0
             )
         chunks.append(
             demonstrations(

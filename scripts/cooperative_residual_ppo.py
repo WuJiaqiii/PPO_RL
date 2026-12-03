@@ -21,6 +21,7 @@ class ResidualPolicy:
             log_std_init=math.log(settings["initial_std"]),
         )
         self.model = AsymmetricPPO(observation_dim, observation_dim, model_config)
+        self.observation_dim = observation_dim
         self.residual_limit_mps = settings["residual_limit_mps"]
         # Zero deterministic residual starts at the nominal PD controller.
         with torch.no_grad():
@@ -32,7 +33,17 @@ class ResidualPolicy:
         return self.residual_limit_mps * residual / norm.clamp_min(1.0)
 
     def command(self, env, residual):
-        return (env.teacher() + self.correction(residual) / env.scale).clamp(-0.99, 0.99)
+        return (self.baseline(env) + self.correction(residual) / env.scale).clamp(-0.99, 0.99)
+
+    def baseline(self, env):
+        return env.teacher()
+
+    def training_teacher(self, env):
+        return env.teacher(compensate=True)
+
+    def label(self, env, teacher, nominal):
+        delta = (teacher - nominal) * env.scale / self.residual_limit_mps
+        return delta / torch.linalg.vector_norm(delta, dim=1, keepdim=True).clamp_min(1.0)
 
     def action(self, env):
         return self.command(env, self.model.predict_tensor(self.observe(env)))

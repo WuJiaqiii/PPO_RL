@@ -335,3 +335,32 @@ nice -n 10 python -u scripts/run_cooperative_speed_extras.py \
 ```
 
 在新会话中任选需要的命令，输出路径需为新目录。每个场景保存 `comparison.json`，完成后生成 `summary.json`，日志位于 `logs/`。使用 `--case` 或 `--seeds 71` 可以缩小运行规模。现场资源紧张时可把 `--workers` 设为 `1`。
+
+#### 时变延迟与时间对齐实验
+
+[时间对齐配置](configs/cooperative_ablations/08_delay_alignment.json)定义四种控制器和九个配对场景。原 PD 使用原延迟读数，对齐 PD 用报出的传感器时龄和延迟速度把位置外推到当前时刻。两组残差使用相同的 29 维输入、训练条件和预算，仅改变 PD 底座。两组训练都使用对齐后的补偿 PD 生成监督标签。仿真真值用于生成补偿标签，评估策略获取传感器读数与报出的时龄。
+
+训练延迟覆盖 0–60 ms。评估包括 17.5 m/s 零延迟保持、20.5 m/s 固定 40 ms 和逐回合变化、途中随机改变延迟、同场景的 ±20 ms 时间戳偏差、24 m/s 未见双弯与 60 秒长航线，以及 27.5 m/s 压力测试。测评延迟可达 80 ms。传感器时间戳按因果顺序前进，接收侧保留最新的一帧。偏差场景复用对应的航线、风、延迟过程和初始条件，通过单独改变报出的时龄来检验敏感性。
+
+从仓库根目录运行。先评估两种 PD，再各训练 3 个种子的残差。监督拟合和 PPO 可用 CUDA，轨迹采样和评估使用 CPU。
+
+```bash
+initial=runs/cross_speed_transfer_checkpoints/source/speed175_E_seed71_candidate.pt
+out=runs/delay_alignment
+entry=scripts/run_cooperative_delay_alignment.py
+
+python -u "$entry" --source "$initial" evaluate --out "$out/pd_development"
+
+for seed in 71 171 271; do
+  for arm in raw_residual aligned_residual; do
+    CUDA_VISIBLE_DEVICES=0 python -u "$entry" --source "$initial" \
+      train --arm "$arm" --seed "$seed" --fit-device cuda \
+      --out "$out/weights/${arm}_${seed}" || exit 1
+  done
+done
+
+python -u "$entry" --source "$initial" evaluate \
+  --checkpoints "$out"/weights/*/candidate.pt --out "$out/development"
+```
+
+可用 `--case jitter_24_turns` 等参数单独执行场景。将 `bc.pt` 一并传给 `--checkpoints` 能测量 PPO 的增量。开发集选定候选后，用 `--split confirmation` 和新输出路径复验同一份权重。建议首先在途中时变的三类场景中比较 `paired_vs_aligned_pd`，同时确认 17.5 m/s 保持和越界指标。
