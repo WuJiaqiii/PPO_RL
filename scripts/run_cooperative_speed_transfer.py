@@ -14,7 +14,14 @@ from run_cooperative_v2 import CONFIG, REPO, prepare_runner
 
 
 EXPERIMENT = REPO / "configs/cooperative_ablations/06_cross_speed_transfer.json"
-ARMS = ("narrow_full", "joint_full", "narrow_residual", "joint_residual")
+ARMS = (
+    "narrow_full",
+    "joint_full",
+    "narrow_residual",
+    "joint_residual",
+    "narrow_full_adapted",
+    "joint_full_adapted",
+)
 
 
 def validate_plan(plan, course):
@@ -89,6 +96,28 @@ class ScheduledRoutes:
             course.profile,
             velocity_scale=[scale, scale, course.profile["velocity_scale"][2]],
         )
+        anchors = sorted(
+            (route["cruise_speed_mps"][0], route["horizontal_velocity_scale_mps"])
+            for name, route in self.stage["moving_reference_profiles"].items()
+            if name.startswith("speed_straight_")
+        )
+        if len(anchors) < 2:
+            raise ValueError("The course must define at least two straight-route scales")
+        self.source_speeds, self.source_scales = torch.tensor(anchors).T.contiguous()
+
+    def source_action_scale(self, speed, vertical_scale):
+        speed = speed.contiguous().clamp(self.source_speeds[0], self.source_speeds[-1])
+        upper = torch.searchsorted(self.source_speeds, speed).clamp_min(1)
+        lower = upper - 1
+        fraction = (speed - self.source_speeds[lower]) / (
+            self.source_speeds[upper] - self.source_speeds[lower]
+        )
+        scale = torch.lerp(
+            self.source_scales[lower], self.source_scales[upper], fraction
+        )
+        return torch.stack(
+            (scale, scale, torch.full_like(scale, vertical_scale)), dim=1
+        )
 
     def environment(self, case, horizon, count, seed):
         route = {
@@ -108,7 +137,7 @@ class ScheduledRoutes:
             wind=case["wind"],
             sensor_delay=case["delay"],
         )
-        return self.api.CourseBatch(
+        env = self.api.CourseBatch(
             self.course.cfg,
             self.profile,
             self.course.plan,
@@ -118,23 +147,43 @@ class ScheduledRoutes:
             seed,
             False,
         )
+        low, high = case["speed_band_mps"]
+        speed = (
+            env.vel[0].norm(dim=1) if low != high else env.vel.new_full((count,), low)
+        )
+        env.source_action_scale = self.source_action_scale(
+            speed, self.profile["velocity_scale"][2]
+        )
+        return env
 
 
 def policy_for(routes, base, arm, source):
+    has_residual = arm.endswith("_residual")
+    uses_adapter = arm.endswith("_adapted")
+
     class TransferPolicy(base):
         def observe(self, env):
-            return routes.course.encode_observation(env.observation, env)
+            scales = (
+                SimpleNamespace(scale=env.source_action_scale) if uses_adapter else env
+            )
+            return routes.course.encode_observation(env.observation, scales)
 
         def command(self, env, action):
-            if arm.endswith("_residual"):
+            if has_residual:
                 return super().command(env, action)
+            if uses_adapter:
+                action = action * env.source_action_scale / env.scale
             return action.clamp(-0.99, 0.99)
 
         def charged_correction(self, env, action, command):
             return (command - env.teacher()) * env.scale
 
         def label(self, env, teacher, nominal):
-            if arm.endswith("_full"):
+            if not has_residual:
+                if uses_adapter:
+                    teacher = (teacher * env.scale / env.source_action_scale).clamp(
+                        -0.99, 0.99
+                    )
                 return teacher
             delta = (teacher - nominal) * env.scale / self.residual_limit_mps
             return delta / torch.linalg.vector_norm(
@@ -142,11 +191,11 @@ def policy_for(routes, base, arm, source):
             ).clamp_min(1.0)
 
     settings = dict(routes.plan["ppo"])
-    if arm.endswith("_full"):
+    if not has_residual:
         settings["initial_std"] = settings["full_initial_std"]
         settings["actor_lr"] = settings["full_actor_lr"]
     policy = TransferPolicy(routes.course, settings, routes.course.observation_dim)
-    if arm.endswith("_full"):
+    if not has_residual:
         prefix = "actor."
         weights = {
             key[len(prefix) :]: val
@@ -278,10 +327,11 @@ def train(args, routes, source, residual):
 
 
 @torch.no_grad()
-def score(routes, case, action, smoke):
+def score(routes, case, action, smoke, seeds=None):
     settings = routes.plan["evaluation"]
+    seeds = settings["seeds"] if seeds is None else seeds
     rows = []
-    for seed in settings["seeds"][:1] if smoke else settings["seeds"]:
+    for seed in seeds[:1] if smoke else seeds:
         n = 4 if smoke else settings["episodes_per_seed"]
         horizon = 4.0 if smoke else settings["horizon_s"]
         env = routes.environment(case, horizon, n, seed)
@@ -320,6 +370,14 @@ def score(routes, case, action, smoke):
 
 def evaluate(args, routes, source, residual):
     settings = routes.plan["evaluation"]
+    seeds = settings["seeds"] if args.eval_seeds is None else args.eval_seeds
+    if (
+        len(seeds) < 2
+        or len(set(seeds)) != len(seeds)
+        or min(seeds) < 0
+        or set(seeds) & set(routes.plan["training"]["seeds"])
+    ):
+        raise ValueError("Evaluation requires at least two distinct non-training seeds")
     cases = [
         case for case in settings["cases"] if not args.case or case["id"] == args.case
     ]
@@ -355,14 +413,19 @@ def evaluate(args, routes, source, residual):
     args.out.mkdir(parents=True, exist_ok=False)
     write_json(
         args.out / "launch.json",
-        {"smoke": args.smoke, "cases": cases, "checkpoints": identities},
+        {
+            "smoke": args.smoke,
+            "cases": cases,
+            "checkpoints": identities,
+            "evaluation_seeds": seeds,
+        },
     )
     report = {}
     for case in cases:
         results = {}
         nominal = None
         for name, action in policies.items():
-            metrics, rows = score(routes, case, action, args.smoke)
+            metrics, rows = score(routes, case, action, args.smoke, seeds)
             if name == "pd":
                 nominal = rows
             comparison = (
@@ -391,6 +454,7 @@ def main():
     testing = mode.add_parser("evaluate")
     testing.add_argument("--checkpoints", type=Path, nargs="*", default=[])
     testing.add_argument("--case")
+    testing.add_argument("--eval-seeds", type=int, nargs="+")
     testing.add_argument("--compensated-pd", action="store_true")
     for sub in (training, testing):
         sub.add_argument("--out", type=Path, required=True)

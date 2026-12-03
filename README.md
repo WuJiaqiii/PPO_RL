@@ -267,3 +267,21 @@ python -u scripts/run_cooperative_speed_transfer.py --source "$source" \
 ```
 
 评估包含名义 PD、20.5 m/s 插值、27.5 m/s 外推，以及未参与训练的双弯和风延迟组合。用 `--case interpolation_205` 等参数单独跑一组场景，可对不同场景使用独立输出目录并行评估。把 `bc.pt` 也传入 `--checkpoints` 可查看 PPO 前后的差异。逐回合成功、航迹误差、速度指令饱和与底层指令饱和写入 `comparison.json`。
+
+迁移旧 actor 时可使用 `narrow_full_adapted` 和 `joint_full_adapted`。适配层按原课程的速度与动作缩放表插值，保留旧模型对观测与物理速度指令的解释，再转换到统一仿真接口。窄带和联合组的其余训练预算相同。
+
+```bash
+for seed in 71 171 271; do
+  for arm in narrow_full_adapted joint_full_adapted; do
+    python -u scripts/run_cooperative_speed_transfer.py --source "$source" \
+      train --arm "$arm" --seed "$seed" \
+      --out "runs/speed_transfer/${arm}_${seed}" || exit 1
+  done
+done
+
+python -u scripts/run_cooperative_speed_transfer.py --source "$source" \
+  evaluate --eval-seeds 323101 323102 \
+  --checkpoints runs/speed_transfer/*_full_adapted_*/candidate.pt \
+    runs/speed_transfer/joint_residual_*/candidate.pt \
+  --out runs/speed_transfer/adapted_results
+```
