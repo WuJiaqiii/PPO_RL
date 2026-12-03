@@ -382,3 +382,22 @@ python -u "$entry" --source "$initial" \
 ```
 
 可用 `--case clock_drift_24` 等参数单独运行场景。在 `comparison.json` 中查看时钟偏差估计误差、各方法的 P95 和成功回合，以及加速度版相对周期校准版的配对结果。真实时龄参照单独标为 `oracle_pd`。
+
+#### 对时链路切换、中断和拥塞
+
+[链路可靠性配置](configs/cooperative_ablations/10_clock_reliability.json)在同一航线和初始条件下模拟七类场景。比较每 2 秒更新的单链路基线、RTT 硬门控、门控加时钟漂移外推、用偏差预测一致性保留高 RTT 样本、双链路选择，以及独立的真实时龄仿真参照。估计器仅接收已经返回的探测包及其四时间戳。链路故障标记和模拟真值不用于选择正常控制器的动作。
+
+RTT 门控以起飞前探测的 RTT 加配置余量为阈值。漂移外推只拟合历史接受的偏差，且设有斜率和时长上限。双链路实验测试独立备用路径，也包括主备同时存在方向性偏差的负对照。
+
+```bash
+initial=runs/cross_speed_transfer_checkpoints/source/speed175_E_seed71_candidate.pt
+entry=scripts/run_cooperative_clock_reliability.py
+
+python -u "$entry" --source "$initial" --split development --out runs/clock_10_dev
+python -u "$entry" --source "$initial" --split confirmation --out runs/clock_10_confirm
+
+# 扩展复验使用第三组独立种子，每个场景、每种控制器 128 回合。
+python -u "$entry" --source "$initial" --split extended --out runs/clock_10_extended
+```
+
+批量实验的主要开销在 CPU 轨迹仿真。用 `--case switch_24` 等参数把不同场景分给不同 CPU 进程，各自指定新的输出目录。汇总记录成功数、航迹 P95、偏差估计 P95、探测拒绝和备用链路选择次数。

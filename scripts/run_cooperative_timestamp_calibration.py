@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import torch
 
@@ -72,8 +73,15 @@ def load_experiment(path, split):
     return plan, delay_study, course_plan
 
 
-def clock_estimates(case, steps, count, dt, seed, settings):
-    """Return offsets estimated from completed four-timestamp probe batches."""
+class ClockBatches(NamedTuple):
+    received_tick: torch.Tensor
+    bias_seconds: torch.Tensor
+    round_trip_seconds: torch.Tensor
+    delivered: torch.Tensor
+
+
+def clock_batches(case, steps, count, dt, seed, settings, events=()):
+    """Simulate measured timestamps and delivery for each probe batch."""
     repeat = round(settings["period_s"] / dt)
     total = settings["samples_per_batch"]
     keep = settings["keep_fastest"]
@@ -84,16 +92,27 @@ def clock_estimates(case, steps, count, dt, seed, settings):
     ping = torch.arange(repeat, steps + 1, repeat, dtype=torch.float64) * dt
     # The first probe batch is completed before flight.
     ping = torch.cat((ping.new_tensor([-0.25]), ping))
+    forward_excess = torch.full_like(ping, case.get("probe_forward_excess_ms", 0))
+    reverse_excess = torch.zeros_like(ping)
+    delivered = torch.ones_like(ping, dtype=torch.bool)
+    for event in events:
+        during = (ping >= event["start_s"]) & (ping < event["end_s"])
+        forward_excess += during * event.get("forward_ms", 0)
+        reverse_excess += during * event.get("reverse_ms", 0)
+        if event.get("drop"):
+            delivered &= ~during
     shape = (len(ping), count, total)
     base_ms = settings["one_way_base_ms"]
     spread_ms = settings["one_way_spread_ms"]
     forward = (
         base_ms
         + spread_ms * torch.rand(shape, generator=rng, dtype=torch.float64)
-        + case.get("probe_forward_excess_ms", 0)
+        + forward_excess[:, None, None]
     ) / 1000.0
     reverse = (
-        base_ms + spread_ms * torch.rand(shape, generator=rng, dtype=torch.float64)
+        base_ms
+        + spread_ms * torch.rand(shape, generator=rng, dtype=torch.float64)
+        + reverse_excess[:, None, None]
     ) / 1000.0
     t1 = ping[:, None, None]
     sensor_receive = t1 + forward
@@ -109,12 +128,21 @@ def clock_estimates(case, steps, count, dt, seed, settings):
     estimates = -0.5 * ((t2 - t1) + (t3 - t4))
     round_trip = (t4 - t1) - (t3 - t2)
     fastest = round_trip.argsort(dim=-1)[..., :keep]
-    batches = estimates.gather(-1, fastest).median(dim=-1).values
+    bias = estimates.gather(-1, fastest).median(dim=-1).values
+    measured_rtt = round_trip.gather(-1, fastest).median(dim=-1).values
     received = (t4.amax(dim=-1) / dt).ceil().long().clamp_min(0)
     if (received[0] != 0).any() or (received.diff(dim=0) <= 0).any():
         raise ValueError(
             "Clock probe batches must finish in order, beginning before flight"
         )
+    return ClockBatches(
+        received, bias, measured_rtt, delivered[:, None].expand_as(received)
+    )
+
+
+def clock_estimates(case, steps, count, dt, seed, settings):
+    """Return preflight and periodic offsets for the original calibration study."""
+    received, batches, _, _ = clock_batches(case, steps, count, dt, seed, settings)
     ticks = torch.arange(steps + 1).repeat(count, 1)
     index = torch.searchsorted(received.T.contiguous(), ticks, right=True).T - 1
     periodic = batches.gather(0, index).float()
