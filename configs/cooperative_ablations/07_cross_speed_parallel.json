@@ -1,0 +1,30 @@
+{
+  "schema": "cooperative-cross-speed-parallel-v1",
+  "evaluation_seeds": [324101, 324102],
+  "disturbed_training_conditions": [
+    {"wind": "calm", "delay": "none"},
+    {"wind": "light", "delay": "none"},
+    {"wind": "calm", "delay": "speed_light"},
+    {"wind": "light", "delay": "speed_light"},
+    {"wind": "calm", "delay": "none"},
+    {"wind": "light", "delay": "none"}
+  ],
+  "groups": {
+    "wind_delay": {
+      "horizon_s": 20.0,
+      "speeds_mps": [20.5, 24.0],
+      "delay_ms": 40
+    },
+    "endurance": {
+      "horizon_s": 60.0,
+      "drift_window_s": 10.0,
+      "cases": [
+        {"id": "long_205_clean", "speed_band_mps": [20.5, 20.5], "pattern": "straight_level", "wind": "calm", "delay": "none"},
+        {"id": "long_205_wind_delay", "speed_band_mps": [20.5, 20.5], "pattern": "straight_level", "wind": "light", "delay": "speed_light", "delay_ms": 40},
+        {"id": "pace_24_clean", "speed_band_mps": [24.0, 24.0], "pattern": "straight_level_with_smooth_speed_changes", "wind": "calm", "delay": "none", "speed_variation_amplitude_mps": 1.0},
+        {"id": "pace_24_wind_delay", "speed_band_mps": [24.0, 24.0], "pattern": "straight_level_with_smooth_speed_changes", "wind": "light", "delay": "speed_light", "delay_ms": 40, "speed_variation_amplitude_mps": 1.0},
+        {"id": "long_275_clean", "speed_band_mps": [27.5, 27.5], "pattern": "straight_level", "wind": "calm", "delay": "none"}
+      ]
+    }
+  }
+}

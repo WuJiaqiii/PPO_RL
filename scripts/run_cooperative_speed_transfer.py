@@ -16,6 +16,8 @@ from run_cooperative_v2 import CONFIG, REPO, prepare_runner
 
 
 EXPERIMENT = REPO / "configs/cooperative_ablations/06_cross_speed_transfer.json"
+SUPPLEMENT = REPO / "configs/cooperative_ablations/07_cross_speed_parallel.json"
+DISTURBED_ARM = "disturbed_joint_residual"
 ARMS = (
     "narrow_full",
     "joint_full",
@@ -23,6 +25,7 @@ ARMS = (
     "joint_residual",
     "narrow_full_adapted",
     "joint_full_adapted",
+    DISTURBED_ARM,
 )
 DEFAULT_BEND_RADII = (240.0, 340.0)
 CURVE_AUDIT_CASES = ("curve_24_fixed_radius", "curve_24_matched_load")
@@ -84,11 +87,60 @@ def training_cells(plan, arm):
     bands = train["joint_bands_mps"]
     if arm.startswith("narrow_"):
         bands = [train["narrow_band_mps"]] * len(bands)
-    return [
+    cells = [
         {**template, "speed_band_mps": band}
         for band in bands
         for template in train["training_templates"]
     ]
+    if arm == DISTURBED_ARM:
+        overrides = load_supplement()["disturbed_training_conditions"]
+        if len(overrides) != len(cells):
+            raise ValueError(
+                "The disturbed arm must preserve the number of training cells"
+            )
+        cells = [
+            {**cell, "wind": condition["wind"], "delay": condition["delay"]}
+            for cell, condition in zip(cells, overrides)
+        ]
+    return cells
+
+
+def load_supplement():
+    plan = read_json(SUPPLEMENT)
+    if plan.get("schema") != "cooperative-cross-speed-parallel-v1":
+        raise ValueError("Unsupported supplemental speed suite")
+    return plan
+
+
+def supplemental_cases(plan, group):
+    settings = plan["groups"][group]
+    horizon = settings["horizon_s"]
+    if group == "endurance":
+        return [
+            {**case, "horizon_s": horizon, "drift_window_s": settings["drift_window_s"]}
+            for case in settings["cases"]
+        ]
+    cases = []
+    for speed in settings["speeds_mps"]:
+        for wind, delay in ((False, False), (True, False), (False, True), (True, True)):
+            factor = (
+                ("both" if delay else "wind")
+                if wind
+                else ("delay" if delay else "clean")
+            )
+            cases.append(
+                {
+                    "id": f"factor_{round(speed * 10):03d}_{factor}",
+                    "speed_band_mps": [speed, speed],
+                    "pattern": "straight_level",
+                    "wind": "light" if wind else "calm",
+                    "delay": "speed_light" if delay else "none",
+                    "delay_ms": settings["delay_ms"] if delay else 0,
+                    "factor": factor,
+                    "horizon_s": horizon,
+                }
+            )
+    return cases
 
 
 class ScheduledRoutes:
@@ -130,9 +182,10 @@ class ScheduledRoutes:
             "horizon_s": horizon,
             "pattern": case["pattern"],
             "cruise_speed_mps": case["speed_band_mps"],
-            "speed_variation_amplitude_mps": self.plan["training"][
-                "speed_variation_amplitude_mps"
-            ],
+            "speed_variation_amplitude_mps": case.get(
+                "speed_variation_amplitude_mps",
+                self.plan["training"]["speed_variation_amplitude_mps"],
+            ),
             "bend_radius_m": case.get("bend_radius_m", DEFAULT_BEND_RADII),
             "bend_angle_deg": [12.0, 22.0],
         }
@@ -143,10 +196,26 @@ class ScheduledRoutes:
             wind=case["wind"],
             sensor_delay=case["delay"],
         )
+        plan = self.course.plan
+        if "delay_ms" in case:
+            delay_ms = case["delay_ms"]
+            step_ms = round(1000 * plan["simulation"]["policy_step_s"])
+            if type(delay_ms) is not int or delay_ms < 0 or delay_ms % step_ms:
+                raise ValueError(
+                    "Fixed delay must be a nonnegative multiple of the policy step"
+                )
+            delay_model = plan["sensor_delay_model"]
+            profiles = dict(
+                delay_model["profiles_ms"], supplement_fixed_delay=[delay_ms]
+            )
+            plan = dict(
+                plan, sensor_delay_model=dict(delay_model, profiles_ms=profiles)
+            )
+            level["sensor_delay"] = "supplement_fixed_delay"
         env = self.api.CourseBatch(
             self.course.cfg,
             self.profile,
-            self.course.plan,
+            plan,
             stage,
             level,
             count,
@@ -270,6 +339,8 @@ def train(args, routes, source, residual):
         "smoke": args.smoke,
         "fit_device": str(fit_device),
     }
+    if args.arm == DISTURBED_ARM:
+        snapshot["supplement_sha256"] = digest(SUPPLEMENT)
 
     def save(name):
         routes.api.fixed.archive(
@@ -389,14 +460,34 @@ def peak_reference_lateral_acceleration(env):
     return lateral.norm(dim=-1).amax(dim=0)
 
 
+def drift_windows(env, seconds):
+    steps = round(seconds / env.dt)
+    score_steps = env.steps - env.warmup
+    if steps < 1 or 2 * steps > score_steps:
+        raise ValueError("The scored episode must fit both drift measurement windows")
+    errors = torch.stack(env.errors_by_tick)
+    result = {}
+    for key, start in (
+        ("early_window_p95_m", 0),
+        ("late_window_p95_m", score_steps - steps),
+    ):
+        window = errors[start : start + steps]
+        if len(window) == steps:
+            value = torch.quantile(window, 0.95, dim=0)
+            result[key] = [float(x) if torch.isfinite(x) else None for x in value]
+        else:
+            result[key] = [None] * env.n
+    return result
+
+
 @torch.no_grad()
 def score(routes, case, action, smoke, seeds=None):
     settings = routes.plan["evaluation"]
     seeds = settings["seeds"] if seeds is None else seeds
     rows = []
+    horizon = 4.0 if smoke else case.get("horizon_s", settings["horizon_s"])
     for seed in seeds[:1] if smoke else seeds:
         n = 4 if smoke else settings["episodes_per_seed"]
-        horizon = 4.0 if smoke else settings["horizon_s"]
         env = routes.environment(case, horizon, n, seed)
         reference_lateral = peak_reference_lateral_acceleration(env)
         ticks = torch.zeros(n, dtype=torch.long)
@@ -411,6 +502,9 @@ def score(routes, case, action, smoke, seeds=None):
             low_clips += active & (env.vehicle.last_action.abs().amax(dim=1) >= 0.995)
             if not env.active.any():
                 break
+        drift = {}
+        if "drift_window_s" in case and not smoke and env.errors_by_tick:
+            drift = drift_windows(env, case["drift_window_s"])
         for slot, metrics in enumerate(env.cases()):
             count = max(1, int(ticks[slot]))
             rows.append(
@@ -422,9 +516,10 @@ def score(routes, case, action, smoke, seeds=None):
                     / count,
                     "ctbr_command_saturation_fraction": int(low_clips[slot]) / count,
                     "peak_reference_lateral_mps2": float(reference_lateral[slot]),
+                    **{key: values[slot] for key, values in drift.items()},
                 }
             )
-    summary = routes.api.report(rows, settings["horizon_s"])
+    summary = routes.api.report(rows, horizon)
     for key in (
         "velocity_command_saturation_fraction",
         "ctbr_command_saturation_fraction",
@@ -433,6 +528,17 @@ def score(routes, case, action, smoke, seeds=None):
     summary["median_peak_reference_lateral_mps2"] = median(
         row["peak_reference_lateral_mps2"] for row in rows
     )
+    if "drift_window_s" in case and not smoke:
+        differences = [
+            row["late_window_p95_m"] - row["early_window_p95_m"]
+            for row in rows
+            if row.get("late_window_p95_m") is not None
+            and row.get("early_window_p95_m") is not None
+        ]
+        summary["complete_drift_episodes"] = len(differences)
+        summary["median_late_minus_early_p95_m"] = (
+            median(differences) if differences else None
+        )
     return summary, rows
 
 
@@ -479,6 +585,13 @@ def frozen_scale_audit(routes, source):
 
 def evaluate(args, routes, source, residual):
     settings = routes.plan["evaluation"]
+    if args.scenario_group:
+        extra = load_supplement()
+        settings = dict(
+            settings,
+            cases=supplemental_cases(extra, args.scenario_group),
+            seeds=extra["evaluation_seeds"],
+        )
     seeds = settings["seeds"] if args.eval_seeds is None else args.eval_seeds
     if (
         len(seeds) < 2
@@ -510,6 +623,12 @@ def evaluate(args, routes, source, residual):
             or saved["arm"] not in ARMS
         ):
             raise ValueError(f"Checkpoint does not match this experiment: {path}")
+        if saved["arm"] == DISTURBED_ARM and saved.get("supplement_sha256") != digest(
+            SUPPLEMENT
+        ):
+            raise ValueError(
+                f"Disturbed checkpoint was trained with a different supplemental plan: {path}"
+            )
         name = f"{saved['arm']}_{saved['seed']}_{saved['phase']}"
         if name in policies:
             raise ValueError(f"Duplicate evaluation method: {name}")
@@ -517,7 +636,12 @@ def evaluate(args, routes, source, residual):
         policy.model.load_state_dict(saved["model"])
         policy.model.eval()
         policies[name] = policy.action
-        identities[name] = {**expected, "checkpoint_sha256": digest(path)}
+        identities[name] = {
+            **expected,
+            "checkpoint_sha256": digest(path),
+            "fit_device": saved.get("fit_device"),
+            "supplement_sha256": saved.get("supplement_sha256"),
+        }
 
     args.out.mkdir(parents=True, exist_ok=False)
     write_json(
@@ -527,6 +651,9 @@ def evaluate(args, routes, source, residual):
             "cases": cases,
             "checkpoints": identities,
             "evaluation_seeds": seeds,
+            **(
+                {"supplement_sha256": digest(SUPPLEMENT)} if args.scenario_group else {}
+            ),
         },
     )
     report = {}
@@ -564,6 +691,7 @@ def main():
     testing = mode.add_parser("evaluate")
     testing.add_argument("--checkpoints", type=Path, nargs="*", default=[])
     testing.add_argument("--case")
+    testing.add_argument("--scenario-group", choices=("wind_delay", "endurance"))
     testing.add_argument("--eval-seeds", type=int, nargs="+")
     testing.add_argument("--compensated-pd", action="store_true")
     testing.add_argument("--frozen-scale-audit", action="store_true")

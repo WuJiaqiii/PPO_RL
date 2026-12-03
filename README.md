@@ -303,3 +303,35 @@ bash scripts/run_cooperative_speed_suite.sh \
 ```
 
 对已有权重直接运行 `evaluate`，传入含 18 个实验子目录的权重目录。每个子目录包含 `bc.pt` 和 `candidate.pt`。最后一个参数是并行的 CPU 评估进程数。评估同时覆盖两套配对场景、指定场景的 PPO 前后对比、冻结 E 的动作缩放复测，以及两种转弯负荷。结果和日志分别保存在 `common/`、`adapted/`、`audit/` 和 `logs/`。训练日志包含采样和拟合耗时，CUDA 运行还会记录 PyTorch 张量的显存峰值。
+
+#### 与主实验并行的补充实验
+
+[补充实验配置](configs/cooperative_ablations/07_cross_speed_parallel.json)使用独立的场景种子。主训练运行期间可从一个独立的 Git worktree 启动补充实验。
+
+- `wind-delay` 在 20.5 和 24 m/s 各跑静风零延迟、仅风、仅 40 ms 延迟、风加 40 ms 延迟。四种条件共享路线、初始扰动和测评样本。汇总记录单因素差值和交互项。
+- `endurance` 跑 60 秒预定航线，包括 20.5 m/s 直线、24 m/s 变速、带风和延迟的组合以及 27.5 m/s 静风直线。前后各取 10 秒的航迹 P95 对比漂移，末窗完整的回合数单独记录。
+- `all` 运行前两项共 13 个 CPU 评估任务。比较名义 PD、读取仿真扰动的补偿 PD、联合全动作和联合 PD 残差。
+- `disturbed` 按原预算补训一组包含风与延迟的联合残差，默认 3 个种子且在 CPU 拟合。用同设备训练的原联合残差作对照，检查风与延迟的交叉测试和 17.5 m/s 保持。可用已归档的 CPU 权重，或以 `--fit-device cuda` 配对服务器训练的 CUDA 权重。
+
+```bash
+run_root="$HOME/PPO_RL/runs"
+bundle="$run_root/cross_speed_transfer_checkpoints"
+initial="$bundle/source/speed175_E_seed71_candidate.pt"
+
+# 立即用归档权重复评。主 GPU job 可在另一个 tmux 会话继续。
+nice -n 10 python -u scripts/run_cooperative_speed_extras.py \
+  --route all --source "$initial" --checkpoints "$bundle/checkpoints" \
+  --workers 2 --out "$run_root/speed_extra_archive"
+
+# 最多等待 12 小时。主实验所需的候选文件齐全后自动开始 CPU 诊断。
+nice -n 10 python -u scripts/run_cooperative_speed_extras.py \
+  --route wind-delay --source "$initial" --checkpoints "$run_root/speed_cuda_checkpoints" \
+  --wait-minutes 720 --workers 1 --out "$run_root/speed_extra_cuda"
+
+# 补训抗扰残差，与归档的同预算 CPU 联合残差比较。
+nice -n 10 python -u scripts/run_cooperative_speed_extras.py \
+  --route disturbed --source "$initial" --checkpoints "$bundle/checkpoints" \
+  --fit-device cpu --workers 1 --out "$run_root/speed_extra_disturbed"
+```
+
+在新会话中任选需要的命令，输出路径需为新目录。每个场景保存 `comparison.json`，完成后生成 `summary.json`，日志位于 `logs/`。使用 `--case` 或 `--seeds 71` 可以缩小运行规模。现场资源紧张时可把 `--workers` 设为 `1`。
