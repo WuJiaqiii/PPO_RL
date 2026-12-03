@@ -1,0 +1,425 @@
+"""Train and compare controllers on a family of preplanned simulated flight routes."""
+
+import argparse
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+
+import torch
+
+from continue_cooperative_v2 import digest, read_json, write_json
+from evaluate_cooperative_v2_entry import paired_comparison
+from run_cooperative_v2 import CONFIG, REPO, prepare_runner
+
+
+EXPERIMENT = REPO / "configs/cooperative_ablations/06_cross_speed_transfer.json"
+ARMS = ("narrow_full", "joint_full", "narrow_residual", "joint_residual")
+
+
+def validate_plan(plan, course):
+    train, evaluation, ppo = (plan[name] for name in ("training", "evaluation", "ppo"))
+    names = [case["id"] for case in evaluation["cases"]]
+    if (
+        plan["schema"] != "cooperative-cross-speed-transfer-v1"
+        or len(set(names)) != len(names)
+        or not names
+        or set(train["seeds"]) & set(evaluation["seeds"])
+        or not train["training_templates"]
+        or not train["joint_bands_mps"]
+        or ppo["updates_per_cell"] < 1
+        or ppo["updates"]
+        != ppo["updates_per_cell"]
+        * len(train["joint_bands_mps"])
+        * len(train["training_templates"])
+        or min(
+            train["bc_episodes_per_cell"],
+            train["bc_decisions_per_cell"],
+            train["bc_updates"],
+            train["bc_batch_size"],
+            ppo["parallel_envs"],
+            ppo["rollout_decisions"],
+            evaluation["episodes_per_seed"],
+        )
+        < 1
+    ):
+        raise ValueError("Invalid study plan, seed split, or training budget")
+    max_scale = plan["action_scale_horizontal_mps"]
+    bands = [train["narrow_band_mps"], *train["joint_bands_mps"]]
+    bands.extend(case["speed_band_mps"] for case in evaluation["cases"])
+    if any(not 0 < lo <= hi < max_scale for lo, hi in bands):
+        raise ValueError("Requested speeds must fit inside the common action scale")
+    gap_lo, gap_hi = train["heldout_speed_gap_mps"]
+    amplitude = train["speed_variation_amplitude_mps"]
+    if (
+        amplitude < 0
+        or gap_lo >= gap_hi
+        or any(
+            hi + amplitude > gap_lo and lo - amplitude < gap_hi
+            for lo, hi in (train["narrow_band_mps"], *train["joint_bands_mps"])
+        )
+    ):
+        raise ValueError("The reserved speed band overlaps training routes")
+    stage, level = next(
+        (stage, level)
+        for stage, level in course.levels
+        if level["id"] == "speed_straight_175"
+    )
+    return stage, level
+
+
+def training_cells(plan, arm):
+    train = plan["training"]
+    bands = train["joint_bands_mps"]
+    if arm.startswith("narrow_"):
+        bands = [train["narrow_band_mps"]] * len(bands)
+    return [
+        {**template, "speed_band_mps": band}
+        for band in bands
+        for template in train["training_templates"]
+    ]
+
+
+class ScheduledRoutes:
+    def __init__(self, course, api, plan):
+        self.course, self.api, self.plan = course, api, plan
+        self.stage, self.level = validate_plan(plan, course)
+        scale = plan["action_scale_horizontal_mps"]
+        self.profile = dict(
+            course.profile,
+            velocity_scale=[scale, scale, course.profile["velocity_scale"][2]],
+        )
+
+    def environment(self, case, horizon, count, seed):
+        route = {
+            "horizon_s": horizon,
+            "pattern": case["pattern"],
+            "cruise_speed_mps": case["speed_band_mps"],
+            "speed_variation_amplitude_mps": self.plan["training"][
+                "speed_variation_amplitude_mps"
+            ],
+            "bend_radius_m": [240.0, 340.0],
+            "bend_angle_deg": [12.0, 22.0],
+        }
+        stage = dict(self.stage, moving_reference_profiles={"transfer": route})
+        level = dict(
+            self.level,
+            reference_profile="transfer",
+            wind=case["wind"],
+            sensor_delay=case["delay"],
+        )
+        return self.api.CourseBatch(
+            self.course.cfg,
+            self.profile,
+            self.course.plan,
+            stage,
+            level,
+            count,
+            seed,
+            False,
+        )
+
+
+def policy_for(routes, base, arm, source):
+    class TransferPolicy(base):
+        def observe(self, env):
+            return routes.course.encode_observation(env.observation, env)
+
+        def command(self, env, action):
+            if arm.endswith("_residual"):
+                return super().command(env, action)
+            return action.clamp(-0.99, 0.99)
+
+        def charged_correction(self, env, action, command):
+            return (command - env.teacher()) * env.scale
+
+        def label(self, env, teacher, nominal):
+            if arm.endswith("_full"):
+                return teacher
+            delta = (teacher - nominal) * env.scale / self.residual_limit_mps
+            return delta / torch.linalg.vector_norm(
+                delta, dim=1, keepdim=True
+            ).clamp_min(1.0)
+
+    settings = dict(routes.plan["ppo"])
+    if arm.endswith("_full"):
+        settings["initial_std"] = settings["full_initial_std"]
+        settings["actor_lr"] = settings["full_actor_lr"]
+    policy = TransferPolicy(routes.course, settings, routes.course.observation_dim)
+    if arm.endswith("_full"):
+        prefix = "actor."
+        weights = {
+            key[len(prefix) :]: val
+            for key, val in source["model"].items()
+            if key.startswith(prefix)
+        }
+        policy.model.actor.load_state_dict(weights)
+    return policy
+
+
+@torch.no_grad()
+def demonstrations(policy, env, decisions):
+    states, labels = [], []
+    for tick in range(min(decisions, env.steps)):
+        teacher = env.teacher(compensate=True)
+        if tick % 4 == 0:
+            states.append(policy.observe(env)[env.active])
+            labels.append(policy.label(env, teacher, env.teacher())[env.active])
+        env.step(teacher)
+        if not env.active.any():
+            break
+    return torch.cat(states), torch.cat(labels)
+
+
+def train(args, routes, source, residual):
+    plan = routes.plan
+    train_cfg, settings = plan["training"], plan["ppo"]
+    if args.seed not in train_cfg["seeds"]:
+        raise ValueError("Training seed is outside the declared protocol")
+    args.out.mkdir(parents=True, exist_ok=False)
+    torch.manual_seed(args.seed)
+    policy = policy_for(routes, residual.ResidualPolicy, args.arm, source)
+    cells = training_cells(plan, args.arm)
+    first_seed = train_cfg["rollout_seed"] + args.seed * 10000
+    snapshot = {
+        "schema": "cooperative-speed-transfer-candidate-v1",
+        "arm": args.arm,
+        "seed": args.seed,
+        "plan_sha256": digest(args.experiment),
+        "curriculum_sha256": digest(args.config),
+        "source_sha256": digest(args.source),
+        "smoke": args.smoke,
+    }
+
+    def save(name):
+        routes.api.fixed.archive(
+            args.out / f"{name}.pt",
+            {
+                **snapshot,
+                "phase": name,
+                "model": policy.model.state_dict(),
+            },
+        )
+
+    manifest = {**snapshot, "training_cells": cells}
+    write_json(args.out / "launch.json", manifest)
+    chunks = []
+    n = 4 if args.smoke else train_cfg["bc_episodes_per_cell"]
+    for i, case in enumerate(cells[:1] if args.smoke else cells):
+        env = routes.environment(case, train_cfg["horizon_s"], n, first_seed + i)
+        if args.arm.endswith("_residual"):
+            torch.testing.assert_close(
+                policy.action(env), env.teacher(), atol=0, rtol=0
+            )
+        chunks.append(
+            demonstrations(
+                policy,
+                env,
+                12 if args.smoke else train_cfg["bc_decisions_per_cell"],
+            )
+        )
+        print(
+            f"BC data arm={args.arm} seed={args.seed} cell={i + 1} rows={len(chunks[-1][0])}",
+            flush=True,
+        )
+    states, labels = routes.api.fixed.dataset(*chunks)
+    profile = dict(routes.profile, bc_batch_size=train_cfg["bc_batch_size"])
+    stats = routes.api.fixed.fit_imitation(
+        policy.model,
+        states,
+        labels,
+        profile,
+        1 if args.smoke else train_cfg["bc_updates"],
+    )
+    history = {"bc": {**stats, "samples": len(states)}, "ppo": []}
+    save("bc")
+    write_json(args.out / "training.json", history)
+    env = None
+    for i in range(1 if args.smoke else settings["updates"]):
+        cell_index = i // settings["updates_per_cell"]
+        if (
+            env is None
+            or i % settings["updates_per_cell"] == 0
+            or env.clock == env.steps
+            or not env.active.any()
+        ):
+            env = routes.environment(
+                cells[cell_index],
+                train_cfg["horizon_s"],
+                4 if args.smoke else settings["parallel_envs"],
+                first_seed + 1000 + i,
+            )
+        batch, terminals = residual.collect_segment(
+            policy,
+            env,
+            settings,
+            12 if args.smoke else settings["rollout_decisions"],
+        )
+        stats = policy.model.update(batch)
+        if any(
+            not parameter.isfinite().all() for parameter in policy.model.parameters()
+        ):
+            raise FloatingPointError("PPO produced nonfinite parameters")
+        history["ppo"].append(
+            {
+                "update": i + 1,
+                "training_cell": cell_index + 1,
+                "transitions": len(batch.obs),
+                "terminal_episodes": terminals,
+                **stats,
+            }
+        )
+        write_json(args.out / "training.json", history)
+        print(
+            f"PPO arm={args.arm} seed={args.seed} update={i + 1} rows={len(batch.obs)}",
+            flush=True,
+        )
+    save("candidate")
+
+
+@torch.no_grad()
+def score(routes, case, action, smoke):
+    settings = routes.plan["evaluation"]
+    rows = []
+    for seed in settings["seeds"][:1] if smoke else settings["seeds"]:
+        n = 4 if smoke else settings["episodes_per_seed"]
+        horizon = 4.0 if smoke else settings["horizon_s"]
+        env = routes.environment(case, horizon, n, seed)
+        ticks = torch.zeros(n, dtype=torch.long)
+        raw_clips = torch.zeros_like(ticks)
+        low_clips = torch.zeros_like(ticks)
+        for _ in range(env.steps):
+            active = env.active.clone()
+            command = action(env)
+            env.step(command)
+            ticks += active
+            raw_clips += active & (command.abs().amax(dim=1) >= 0.989)
+            low_clips += active & (env.vehicle.last_action.abs().amax(dim=1) >= 0.995)
+            if not env.active.any():
+                break
+        for slot, metrics in enumerate(env.cases()):
+            count = max(1, int(ticks[slot]))
+            rows.append(
+                {
+                    **metrics,
+                    "seed": seed,
+                    "slot": slot,
+                    "velocity_command_saturation_fraction": int(raw_clips[slot])
+                    / count,
+                    "ctbr_command_saturation_fraction": int(low_clips[slot]) / count,
+                }
+            )
+    summary = routes.api.report(rows, settings["horizon_s"])
+    for key in (
+        "velocity_command_saturation_fraction",
+        "ctbr_command_saturation_fraction",
+    ):
+        summary[f"mean_{key}"] = sum(row[key] for row in rows) / len(rows)
+    return summary, rows
+
+
+def evaluate(args, routes, source, residual):
+    settings = routes.plan["evaluation"]
+    cases = [
+        case for case in settings["cases"] if not args.case or case["id"] == args.case
+    ]
+    if not cases:
+        raise ValueError("Unknown evaluation case")
+    policies = {"pd": lambda env: env.teacher()}
+    if args.compensated_pd:
+        policies["compensated_pd"] = lambda env: env.teacher(compensate=True)
+    identities = {}
+    for path in args.checkpoints:
+        saved = torch.load(path, map_location="cpu", weights_only=True)
+        expected = {
+            "schema": "cooperative-speed-transfer-candidate-v1",
+            "plan_sha256": digest(args.experiment),
+            "curriculum_sha256": digest(args.config),
+            "source_sha256": digest(args.source),
+            "smoke": args.smoke,
+        }
+        if (
+            any(saved.get(key) != value for key, value in expected.items())
+            or saved["arm"] not in ARMS
+        ):
+            raise ValueError(f"Checkpoint does not match this experiment: {path}")
+        name = f"{saved['arm']}_{saved['seed']}_{saved['phase']}"
+        if name in policies:
+            raise ValueError(f"Duplicate evaluation method: {name}")
+        policy = policy_for(routes, residual.ResidualPolicy, saved["arm"], source)
+        policy.model.load_state_dict(saved["model"])
+        policy.model.eval()
+        policies[name] = policy.action
+        identities[name] = {**expected, "checkpoint_sha256": digest(path)}
+
+    args.out.mkdir(parents=True, exist_ok=False)
+    write_json(
+        args.out / "launch.json",
+        {"smoke": args.smoke, "cases": cases, "checkpoints": identities},
+    )
+    report = {}
+    for case in cases:
+        results = {}
+        nominal = None
+        for name, action in policies.items():
+            metrics, rows = score(routes, case, action, args.smoke)
+            if name == "pd":
+                nominal = rows
+            comparison = (
+                {}
+                if name == "pd"
+                else {"paired_vs_pd": paired_comparison(rows, nominal)}
+            )
+            results[name] = {"metrics": metrics, **comparison, "episodes": rows}
+            print(
+                f"EVAL {case['id']} {name} {metrics['successes']}/{metrics['episodes']}",
+                flush=True,
+            )
+        report[case["id"]] = results
+        write_json(args.out / "comparison.json", report)
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--config", type=Path, default=CONFIG)
+    cli.add_argument("--experiment", type=Path, default=EXPERIMENT)
+    cli.add_argument("--source", type=Path, required=True)
+    mode = cli.add_subparsers(dest="mode", required=True)
+    training = mode.add_parser("train")
+    training.add_argument("--arm", choices=ARMS, required=True)
+    training.add_argument("--seed", type=int, default=71)
+    testing = mode.add_parser("evaluate")
+    testing.add_argument("--checkpoints", type=Path, nargs="*", default=[])
+    testing.add_argument("--case")
+    testing.add_argument("--compensated-pd", action="store_true")
+    for sub in (training, testing):
+        sub.add_argument("--out", type=Path, required=True)
+        sub.add_argument("--smoke", action="store_true")
+    args = cli.parse_args()
+    sys.path.insert(0, str(REPO))
+    import cooperative_residual_ppo as residual
+
+    torch.set_num_threads(1)
+    source = torch.load(args.source, map_location="cpu", weights_only=True)
+    if not source.get("action_context") or source.get("observation_dim") != 28:
+        raise ValueError("Expected a 28-feature action-context checkpoint")
+    plan = read_json(args.experiment)
+    with TemporaryDirectory(prefix="cooperative-speed-transfer-") as temp:
+        runner = prepare_runner(Path(temp))
+        sys.path.insert(0, str(runner.parent))
+        import cooperative_curriculum as api
+
+        opts = SimpleNamespace(
+            repo=REPO,
+            config=args.config,
+            reference=None,
+            fit_device="cpu",
+            action_context=True,
+        )
+        course = api.Curriculum(opts, evaluation_checkpoint=source)
+        routes = ScheduledRoutes(course, api, plan)
+        (train if args.mode == "train" else evaluate)(args, routes, source, residual)
+
+
+if __name__ == "__main__":
+    main()

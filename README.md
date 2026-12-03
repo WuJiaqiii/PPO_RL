@@ -242,3 +242,28 @@ python -u scripts/run_cooperative_retention.py \
   --candidate runs/retention_replay_D/candidate_round_04.pt \
   --evaluate development --out runs/retention_replay_D_round4_dev
 ```
+
+### 单机航线的跨速度对照
+
+[跨速度实验配置](configs/cooperative_ablations/06_cross_speed_transfer.json)定义四组对照和共同的评估场景。窄带组的巡航速度为 17.5 m/s，联合组采样 15.5–19.5 和 21.5–24.5 m/s。速度变化模板最多偏离巡航值 0.5 m/s，20–21 m/s 的内部区间保留给插值测试。两组分别训练全动作模型和以名义 PD 为底座的残差模型。两类模型使用同一动作缩放及相同的演示、PPO 采样和小批次预算。全动作模型从 28 维候选的 actor 权重出发，残差模型的初始确定性输出等于名义 PD。根据训练日志分别设置两类模型的探索尺度和 PPO 学习率，实际更新数和 KL 值记录在 `training.json`。
+
+从仓库根目录运行。将 `source` 指向你的 28 维 E 候选权重。训练与评估使用 CPU。每个输出目录自动保存监督拟合结束的 `bc.pt` 和 PPO 结束的 `candidate.pt`。
+
+```bash
+source=runs/speed175_E_seed71_candidate.pt
+mkdir -p runs/speed_transfer
+
+for seed in 71 171 271; do
+  for arm in narrow_full joint_full narrow_residual joint_residual; do
+    python -u scripts/run_cooperative_speed_transfer.py --source "$source" \
+      train --arm "$arm" --seed "$seed" \
+      --out "runs/speed_transfer/${arm}_${seed}" || exit 1
+  done
+done
+
+python -u scripts/run_cooperative_speed_transfer.py --source "$source" \
+  evaluate --checkpoints runs/speed_transfer/*/candidate.pt \
+  --out runs/speed_transfer/results
+```
+
+评估包含名义 PD、20.5 m/s 插值、27.5 m/s 外推，以及未参与训练的双弯和风延迟组合。用 `--case interpolation_205` 等参数单独跑一组场景，可对不同场景使用独立输出目录并行评估。把 `bc.pt` 也传入 `--checkpoints` 可查看 PPO 前后的差异。逐回合成功、航迹误差、速度指令饱和与底层指令饱和写入 `comparison.json`。

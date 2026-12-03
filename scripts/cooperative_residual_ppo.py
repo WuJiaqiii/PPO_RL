@@ -35,22 +35,30 @@ class ResidualPolicy:
         return (env.teacher() + self.correction(residual) / env.scale).clamp(-0.99, 0.99)
 
     def action(self, env):
-        return self.command(env, self.model.predict_tensor(env.observation))
+        return self.command(env, self.model.predict_tensor(self.observe(env)))
+
+    def observe(self, env):
+        return env.observation
+
+    def charged_correction(self, env, residual, command):
+        return self.correction(residual)
 
 
 @torch.no_grad()
 def collect_segment(policy, env, settings, decisions):
     model = policy.model
-    obs_dim = env.observation.shape[-1]
+    obs_dim = policy.observe(env).shape[-1]
     steps = min(decisions, env.steps - env.clock)
     buffer = TensorRolloutBuffer(steps, env.n, obs_dim, obs_dim, model.device)
     active_rows = torch.zeros_like(buffer.terminated)
     terminal_count = 0
     for tick in range(steps):
         live = env.active.clone()
-        obs = env.observation
+        obs = policy.observe(env)
         residual, raw, logprob, value = model.sample_tensor(obs, obs)
-        env.step(policy.command(env, residual))
+        command = policy.command(env, residual)
+        correction = policy.charged_correction(env, residual, command)
+        env.step(command)
 
         pos_error = (env.vehicle.pos - env.pos[env.clock]).norm(dim=1)
         vel_error = (env.vehicle.vel - env.vel[env.clock]).norm(dim=1)
@@ -58,7 +66,7 @@ def collect_segment(policy, env, settings, decisions):
         loss = (
             settings["position_error_cost"] * pos_error
             + settings["velocity_error_cost"] * vel_error
-            + settings["residual_cost"] * policy.correction(residual).square().sum(dim=1)
+            + settings["residual_cost"] * correction.square().sum(dim=1)
         )
         reward = -env.dt * loss - settings["failure_penalty"] * failed
         done = live if env.clock == env.steps else failed
@@ -69,7 +77,7 @@ def collect_segment(policy, env, settings, decisions):
         buffer.values[tick] = value
         buffer.reward[tick] = torch.where(live, reward, 0.0)
         buffer.terminated[tick] = done
-        buffer.next_values[tick] = model.values_tensor(env.observation)
+        buffer.next_values[tick] = model.values_tensor(policy.observe(env))
         active_rows[tick] = live
         terminal_count += int(done.sum())
         if not env.active.any():
