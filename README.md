@@ -364,3 +364,21 @@ python -u "$entry" --source "$initial" evaluate \
 ```
 
 可用 `--case jitter_24_turns` 等参数单独执行场景。将 `bc.pt` 一并传给 `--checkpoints` 能测量 PPO 的增量。开发集选定候选后，用 `--split confirmation` 和新输出路径复验同一份权重。建议首先在途中时变的三类场景中比较 `paired_vs_aligned_pd`，同时确认 17.5 m/s 保持和越界指标。
+
+#### 时间戳校准和短时运动预测
+
+[校准实验配置](configs/cooperative_ablations/09_timestamp_calibration.json)复用预定单机航线和时变传感器延迟，比较原始时间对齐、起飞前单次校准、每 2 秒校准、周期校准加有界加速度预测，以及用真实时龄的仿真参照。校准使用模拟的独立双向对时探测，每批取往返时延最短的三次测量的偏差中位数，探测返回后才更新估计。偏差估计依据四时间戳公式。 [RFC 5905](https://datatracker.ietf.org/doc/html/rfc5905)
+
+评估包含固定 ±20 ms 时钟偏差、60 秒内从 −20 到 +30 ms 的人为漂移、上行额外 24 ms 的不对称探测链路，以及 27.5 m/s 压力测试。每个设置用两组独立种子各评估 32 回合。校准和评估在 CPU 上运行。运动预测只在收到更新的传感器样本后从速度差估计加速度。
+
+```bash
+initial=runs/cross_speed_transfer_checkpoints/source/speed175_E_seed71_candidate.pt
+entry=scripts/run_cooperative_timestamp_calibration.py
+
+python -u "$entry" --source "$initial" \
+  --split development --out runs/timestamp_09_development
+python -u "$entry" --source "$initial" \
+  --split confirmation --out runs/timestamp_09_confirmation
+```
+
+可用 `--case clock_drift_24` 等参数单独运行场景。在 `comparison.json` 中查看时钟偏差估计误差、各方法的 P95 和成功回合，以及加速度版相对周期校准版的配对结果。真实时龄参照单独标为 `oracle_pd`。

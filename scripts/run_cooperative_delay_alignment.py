@@ -93,6 +93,15 @@ def delay_ticks(case, steps, count, dt, seed, maximum_ms):
     return tick - latest_sample_tick
 
 
+def timestamp_bias_seconds(case, sample_tick, steps):
+    initial_ms = case.get("timestamp_bias_ms", 0)
+    final_ms = case.get("timestamp_bias_end_ms", initial_ms)
+    if initial_ms == final_ms:
+        return initial_ms / 1000.0
+    fraction = (sample_tick / steps).clamp(0, 1)
+    return (initial_ms + fraction * (final_ms - initial_ms)) / 1000.0
+
+
 class TimestampedRoutes(ScheduledRoutes):
     def __init__(self, course, api, plan, study):
         super().__init__(course, api, plan)
@@ -100,7 +109,6 @@ class TimestampedRoutes(ScheduledRoutes):
 
     def make_batch(self, plan, stage, level, case, count, seed):
         maximum = self.study["maximum_sensor_delay_ms"]
-        bias_s = case.get("timestamp_bias_ms", 0) / 1000.0
 
         class TimestampedBatch(self.api.CourseBatch):
             def __init__(env):
@@ -124,7 +132,9 @@ class TimestampedRoutes(ScheduledRoutes):
 
             def set_timestamp(env):
                 env.delays = env.age_schedule[env.clock]
-                env.reported_age_s = (env.delays * env.dt + bias_s).clamp_min(0.0)
+                bias = timestamp_bias_seconds(case, env.clock - env.delays, env.steps)
+                env.signed_reported_age_s = env.delays * env.dt + bias
+                env.reported_age_s = env.signed_reported_age_s.clamp_min(0.0)
 
             def update_observation(env):
                 if env.age_schedule is not None:
