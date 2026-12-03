@@ -1,0 +1,282 @@
+--- a/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_curriculum.py
++++ b/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_curriculum.py
+@@ -3,6 +3,7 @@
+ import argparse
+ from concurrent.futures import ThreadPoolExecutor
+ import copy
++import fcntl
+ from hashlib import sha256
+ import json
+ from pathlib import Path
+@@ -67,8 +68,6 @@
+ class Curriculum:
+     def __init__(self, args, *, evaluation_checkpoint=None):
+         self.args = args
+-        self.action_context = bool(getattr(args, "action_context", False))
+-        self.observation_dim = OBS_DIM + (3 if self.action_context else 0)
+         self.fit_device = torch.device(getattr(args, "fit_device", "cpu"))
+         if self.fit_device.type == "cuda" and not torch.cuda.is_available():
+             raise RuntimeError(
+@@ -77,6 +76,11 @@
+         self.plan = yaml.safe_load(args.config.read_text())
+         if self.plan["schema"] != "cooperative-flight-curriculum-v1":
+             raise ValueError("unsupported curriculum config")
++        self.action_context = bool(
++            getattr(args, "action_context", False)
++            or self.plan["training"].get("action_context", False)
++        )
++        self.observation_dim = OBS_DIM + (3 if self.action_context else 0)
+         self.levels = [
+             (stage, level) for stage in self.plan["stages"] for level in stage["levels"]
+         ]
+@@ -119,6 +123,13 @@
+             self.cfg = fixed.load_config()
+             self.model_config = evaluation_checkpoint["model_config"]
+             observation_dim = evaluation_checkpoint["observation_dim"]
++        tilt_limit = self.plan["simulation"].get("controller_tilt_limit_deg")
++        if tilt_limit is not None:
++            if type(tilt_limit) not in (int, float) or not 0 < tilt_limit <= self.cfg["physics"]["max_tilt_deg"]:
++                raise ValueError("The controller tilt limit must be within the simulator attitude bound")
++            self.profile["tilt_limit_deg"] = float(tilt_limit)
++            if hasattr(self, "archived"):
++                self.archived.profile = dict(self.archived.profile, tilt_limit_deg=float(tilt_limit))
+         fit_batch_size = getattr(args, "fit_batch_size", None)
+         if fit_batch_size is not None:
+             self.profile["bc_batch_size"] = fit_batch_size
+@@ -418,7 +429,7 @@
+             for task in self.archived_tasks
+         }
+ 
+-    def snapshot(self, path, student, seed, level):
++    def snapshot(self, path, student, seed, level, *, accepted_progress=None):
+         fixed.archive(
+             path,
+             {
+@@ -432,6 +443,7 @@
+                 "training_seed": seed,
+                 "accepted_level_count": level,
+                 "config_sha256": sha256(self.args.config.read_bytes()).hexdigest(),
++                **({"accepted_progress": accepted_progress} if accepted_progress is not None else {}),
+             },
+         )
+ 
+@@ -453,23 +465,60 @@
+     return all(checks)
+ 
+ 
+-def train(c, seed, out):
+-    out.mkdir(exist_ok=False, parents=True)
++def train(c, seed, out, *, resume=False):
++    out.mkdir(exist_ok=resume, parents=True)
+     settings, training = c.evaluation["development"], c.train
+     seeds, count = settings["seeds"], settings["episodes_per_seed_per_level"]
+     student = c.new_policy(seed)
+-    c.snapshot(out / "initial_random_policy.pt", student, seed, 0)
++    accepted = out / "last_accepted.pt"
++    if resume and accepted.is_file():
++        saved = torch.load(accepted, map_location="cpu", weights_only=True)
++        start = saved["accepted_level_count"]
++        progress = saved["accepted_progress"]
++        if (
++            saved["schema"] != "cooperative-flight-course-checkpoint-v1"
++            or saved["config_sha256"] != sha256(c.args.config.read_bytes()).hexdigest()
++            or saved["training_seed"] != seed
++            or saved["profile"] != c.profile
++            or saved["observation_dim"] != c.observation_dim
++            or not 0 <= start <= len(c.levels)
++            or progress["accepted_level_count"] != start
++            or len(progress["levels"]) != start
++            or any(
++                not record["passed"] or record["level"] != c.levels[i][1]["id"]
++                for i, record in enumerate(progress["levels"])
++            )
++        ):
++            raise ValueError("Accepted checkpoint does not match this course and seed")
++        existing_progress = out / "progress.json"
++        if (
++            start == len(c.levels)
++            and existing_progress.is_file()
++            and json.loads(existing_progress.read_text())["status"] == "completed"
++            and (out / "study_results.json").is_file()
++        ):
++            return
++        student.load_state_dict(saved["model"])
++        print(f"RESUME seed={seed} accepted_levels={start}", flush=True)
++    else:
++        if resume and (out / "progress.json").exists():
++            raise ValueError("Cannot resume a seed with progress and no accepted checkpoint")
++        start = 0
++        progress = {
++            "seed": seed,
++            "status": "training",
++            "initialization": "random",
++            "accepted_level_count": 0,
++            "levels": [],
++        }
++        c.snapshot(out / "initial_random_policy.pt", student, seed, 0)
++        c.snapshot(accepted, student, seed, 0, accepted_progress=progress)
+     incumbent = copy.deepcopy(student.state_dict())
+-    anchors = []
+-    latest_in_stage = {}
+-    progress = {
+-        "seed": seed,
+-        "status": "training",
+-        "initialization": "random",
+-        "levels": [],
+-    }
++    anchors = [record["checks"][-1]["current"] for record in progress["levels"]]
++    latest_in_stage = {record["course"]: i for i, record in enumerate(progress["levels"])}
+     save(out / "progress.json", progress)
+-    for i, (stage, level) in enumerate(c.levels):
++    for i in range(start, len(c.levels)):
++        stage, level = c.levels[i]
+         record = {
+             "course": stage["id"],
+             "level": level["id"],
+@@ -531,7 +580,6 @@
+                 anchors.append(score)
+                 latest_in_stage[stage["id"]] = i
+                 incumbent = copy.deepcopy(student.state_dict())
+-                c.snapshot(out / "last_accepted.pt", student, seed, i + 1)
+                 passed = True
+                 break
+             if not ok:
+@@ -548,6 +596,7 @@
+             print(f"STOP seed={seed} level={level['id']}", flush=True)
+             return
+         progress["accepted_level_count"] = i + 1
++        c.snapshot(accepted, student, seed, i + 1, accepted_progress=progress)
+         save(out / "progress.json", progress)
+     progress["status"] = "independent_holdout"
+     save(out / "progress.json", progress)
+@@ -631,6 +680,7 @@
+                 "id": level["id"],
+                 "seconds": duration(stage, level),
+                 "templates": env.templates,
++                "controller_tilt_limit_deg": env.profile["tilt_limit_deg"],
+             }
+         )
+     student = c.new_policy(c.train["training_seeds"][0])
+@@ -652,26 +702,35 @@
+     print(f"SMOKE checked {len(rows)} levels", proposals, flush=True)
+ 
+ 
+-def launch(c, seeds):
+-    c.args.out.mkdir(exist_ok=False, parents=True)
++def launch(c, seeds, *, resume=False):
+     config_snapshot = c.args.out / "curriculum.yaml"
+-    config_snapshot.write_bytes(c.args.config.read_bytes())
+-    save(
+-        c.args.out / "launch.json",
+-        {
+-            "mode": "from_scratch",
+-            "fit_device": str(c.fit_device),
+-            "rollout_episodes": c.train["rollout_episodes_per_round"],
+-            "fit_batch_size": c.profile["bc_batch_size"],
+-            "fit_updates_per_round": c.train["imitation_updates_per_round"],
+-            "seeds": seeds,
+-            "config_sha256": sha256(config_snapshot.read_bytes()).hexdigest(),
+-            "student_initialization": "random",
+-            "training_method": "teacher_supervision_and_student_rollout_relabeling",
+-            "archived_replay_label_source": "pd_teacher",
+-            "regression_anchors_during_training": "accepted_levels_of_current_chain",
+-        },
+-    )
++    launch_file = c.args.out / "launch.json"
++    config_bytes = c.args.config.read_bytes()
++    manifest = {
++        "mode": "from_scratch",
++        "fit_device": str(c.fit_device),
++        "rollout_episodes": c.train["rollout_episodes_per_round"],
++        "fit_batch_size": c.profile["bc_batch_size"],
++        "fit_updates_per_round": c.train["imitation_updates_per_round"],
++        "config_sha256": sha256(config_bytes).hexdigest(),
++        "student_initialization": "random",
++        "training_method": "teacher_supervision_and_student_rollout_relabeling",
++        "archived_replay_label_source": "pd_teacher",
++        "regression_anchors_during_training": "accepted_levels_of_current_chain",
++        "controller_tilt_limit_deg": c.profile["tilt_limit_deg"],
++        "observation_dim": c.observation_dim,
++    }
++    if resume:
++        saved = json.loads(launch_file.read_text())
++        if (
++            config_snapshot.read_bytes() != config_bytes
++            or any(saved.get(key) != value for key, value in manifest.items())
++            or not set(seeds) <= set(saved["seeds"])
++        ):
++            raise ValueError("Resume must use the original configuration, settings and seeds")
++    else:
++        config_snapshot.write_bytes(config_bytes)
++        save(launch_file, {**manifest, "seeds": seeds})
+     options = [
+         sys.executable,
+         "-u",
+@@ -693,9 +752,11 @@
+     ]
+     if c.args.reference:
+         options += ["--reference", str(c.args.reference)]
++    if resume:
++        options += ["--resume-worker"]
+ 
+     def run(seed):
+-        with (c.args.out / f"seed_{seed}.log").open("w") as log:
++        with (c.args.out / f"seed_{seed}.log").open("a" if resume else "w") as log:
+             process = subprocess.run(
+                 options + ["--worker", str(seed)],
+                 stdout=log,
+@@ -719,7 +780,9 @@
+             }
+             for seed, record in zip(seeds, pool.map(run, seeds))
+         }
+-    save(c.args.out / "summary.json", completion)
++    summary_path = c.args.out / "summary.json"
++    previous = json.loads(summary_path.read_text()) if resume and summary_path.is_file() else {}
++    save(summary_path, {**previous, **{str(seed): state for seed, state in completion.items()}})
+     print(json.dumps(completion), flush=True)
+     if any(state["exit_code"] for state in completion.values()):
+         raise RuntimeError("A training worker failed; see its log and summary.json")
+@@ -744,9 +807,13 @@
+     parser.add_argument("--fit-updates-per-round", type=int, help="Actor updates per training round")
+     mode = parser.add_mutually_exclusive_group(required=True)
+     mode.add_argument("--from-scratch", action="store_true")
++    mode.add_argument("--resume", action="store_true", help="Restart at the last accepted level boundary")
+     mode.add_argument("--smoke", action="store_true")
+     mode.add_argument("--worker", type=int)
++    parser.add_argument("--resume-worker", action="store_true", help=argparse.SUPPRESS)
+     args = parser.parse_args()
++    if args.resume_worker and args.worker is None:
++        parser.error("--resume-worker is only for a seed worker")
+     for flag, value, minimum in (
+         ("--rollout-episodes", args.rollout_episodes, 4),
+         ("--fit-batch-size", args.fit_batch_size, 1),
+@@ -759,11 +826,26 @@
+     if args.smoke:
+         smoke(c)
+     elif args.worker is not None:
+-        train(c, args.worker, args.out / f"seed_{args.worker}")
++        with (args.out / f"seed_{args.worker}.lock").open("a") as lock:
++            try:
++                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
++            except BlockingIOError as exc:
++                raise RuntimeError(f"Seed {args.worker} already has an active worker") from exc
++            train(c, args.worker, args.out / f"seed_{args.worker}", resume=args.resume_worker)
+     else:
+-        seeds = args.seeds or c.train["training_seeds"]
++        configured_seeds = (
++            json.loads((args.out / "launch.json").read_text())["seeds"]
++            if args.resume else c.train["training_seeds"]
++        )
++        seeds = args.seeds or configured_seeds
+         if not set(seeds) <= set(c.train["training_seeds"]) or len(seeds) != len(
+             set(seeds)
+         ):
+             parser.error("training seeds must be unique and listed in the config")
+-        launch(c, seeds)
++        args.out.mkdir(exist_ok=args.resume, parents=True)
++        with (args.out / "launch.lock").open("a") as lock:
++            try:
++                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
++            except BlockingIOError as exc:
++                raise RuntimeError("This output directory already has an active launcher") from exc
++            launch(c, seeds, resume=args.resume)

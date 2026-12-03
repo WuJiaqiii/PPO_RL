@@ -457,3 +457,30 @@ bash scripts/run_cooperative_course12_parallel.sh envelope 8 \
 `replay` 使用第 12 轮原来的 8 个种子，`confirmation` 使用另外 8 个。每组每关每方案 256 回合，共 3,072 次 CPU 仿真。也可以追加 `--case speed_straight_30` 或 `--seed 329202` 做小规模试跑，并为试跑指定单独的 `--out`。同一份正式结果可以在再次运行时续跑，对应汇总文件为 `summary_replay.json` 和 `summary_confirmation.json`。
 
 先看原课程通过门槛、配对成功与失败、越界和安全停止。再对照最差一成回合的航迹 P95、末 5 秒沿航线平均速度、终点落后量、倾角贴近上限的比例，以及水平速度指令饱和比例。两组中均优先考虑能改善 30 m/s 尾部误差且在 27.5 m/s 对照关维持表现的较小调整。
+
+#### 40° 仿真课程的从零训练与恢复
+
+[40° 课程 YAML](configs/cooperative_flight_curriculum_v2_3km_30mps_tilt40.yaml)保留 V2 原 52 关、评分和晋级门槛。训练、开发检查和终验采用统一的 40° 控制器倾角限幅。学生从随机权重开始，使用 28 维观测（含动作尺度特征）、教师示范和学生轨迹重标。历史 `retained_policy.pt` 提供模型结构和冻结对照，运行器按配置核对其校验值。CUDA 执行监督拟合，仿真与评估在 CPU 上运行。
+
+从仓库根目录运行。历史权重位于其他位置时，修改 `ref`。
+
+```bash
+entry=scripts/run_cooperative_v2_tilt40.py
+ref=runs/route_delay_robustness_20261130/full/retained_policy.pt
+out=runs/course14_tilt40_seed71
+
+CUDA_VISIBLE_DEVICES=0 python -u "$entry" --smoke --fit-device cuda \
+  --fit-updates-per-round 2 --reference "$ref" --out "${out}_smoke"
+
+CUDA_VISIBLE_DEVICES=0 python -u "$entry" --from-scratch --fit-device cuda \
+  --reference "$ref" --seeds 71 --out "$out"
+```
+
+进程中断后，使用原配置、设备、训练预算和输出目录运行 `--resume`。每个种子从最后通过的关卡边界恢复，正在训练的关卡从头重跑。
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python -u "$entry" --resume --fit-device cuda \
+  --reference "$ref" --out "$out"
+```
+
+`seed_71/progress.json` 记录关卡与晋级状态，`seed_71/last_accepted.pt` 保存最近的晋级权重。若某关耗尽预算，状态为 `stopped_at_gate`。通过 52 关后自动运行独立终验，结果保存在 `seed_71/study_results.json`。
