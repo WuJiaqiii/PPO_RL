@@ -1,0 +1,48 @@
+{
+  "schema": "cooperative-tracking-replay-v1",
+  "clock_experiment_sha256": "77e9ff613f73ee0534eb347f53bbaed312ab423f6293f2660f773fcc6bdaa078",
+  "controller": {
+    "preview_s": 0.16,
+    "reference_average_half_width_s": 0.12,
+    "integral_gain": 0.4,
+    "integral_acceleration_limit_mps2": 1.4,
+    "startup": {
+      "duration_s": 5,
+      "extra_kp": 0.95,
+      "extra_kd": 0.55,
+      "acceleration_limit_mps2": 1.65
+    }
+  },
+  "holdout": {
+    "seeds": [
+      328301,
+      328302,
+      328303,
+      328304
+    ],
+    "cases": [
+      {
+        "id": "mixed_stress_275"
+      },
+      {
+        "id": "healthy_205"
+      },
+      {
+        "id": "wide_bends_275",
+        "base_case": "switch_24",
+        "speed_band_mps": [
+          27.5,
+          27.5
+        ],
+        "bend_radius_m": [
+          400,
+          540
+        ],
+        "wind": "light",
+        "primary_events": []
+      }
+    ]
+  },
+  "replay_case": "mixed_stress_275",
+  "trace_every_s": 0.1
+}

@@ -401,3 +401,31 @@ python -u "$entry" --source "$initial" --split extended --out runs/clock_10_exte
 ```
 
 批量实验的主要开销在 CPU 轨迹仿真。用 `--case switch_24` 等参数把不同场景分给不同 CPU 进程，各自指定新的输出目录。汇总记录成功数、航迹 P95、偏差估计 P95、探测拒绝和备用链路选择次数。
+
+#### 高速航线复跑与 52 关泛化评估
+
+[第 11 轮复跑配置](configs/cooperative_ablations/11_tracking_replay.json)使用第 10 轮的 `launch.json` 和 `comparison.json`，按原始种子和槽位复跑 27.5 m/s 场景，并对共同失败回合保存逐时刻误差。用 [扰动观测器配置](configs/cooperative_ablations/11_tracking_replay_observer.json) 或 [启动阶段配置](configs/cooperative_ablations/11_tracking_replay_startup.json) 可以对照相应方案。
+
+[第 12 轮评估配置](configs/cooperative_ablations/12_full_course_controller_eval.json)在 V2 原课程 52 关比较 7 种固定控制器。扩展组每关每种方法有 256 个配对回合。`standard` 和 `pilot` 分别运行 128 和 32 个回合，可以在同一输出目录复用已完成分片。原生课程使用无偏模拟时间戳，对时链路故障由第 10 轮单独测试。
+
+从仓库根目录运行，将 `initial` 指向已有的 28 维候选权重。
+
+```bash
+initial=runs/cross_speed_transfer_checkpoints/source/speed175_E_seed71_candidate.pt
+fixed=runs/course12_fixed
+entry=scripts/run_cooperative_full_course_residual.py
+
+bash scripts/run_cooperative_course12_parallel.sh fixed 8 \
+  --source "$initial" --split extended --out "$fixed"
+
+CUDA_VISIBLE_DEVICES=0 python -u "$entry" train \
+  --source "$initial" --arm observer_residual --seed 71 --fit-device cuda \
+  --out runs/course12_observer_residual_71
+
+bash scripts/run_cooperative_course12_parallel.sh learned 8 \
+  --source "$initial" --split extended --fixed-dir "$fixed" \
+  --checkpoint runs/course12_observer_residual_71/candidate.pt \
+  --out runs/course12_observer_residual_71_eval
+```
+
+[残差训练配置](configs/cooperative_ablations/12_full_course_residual.json)支持 `aligned_residual`、`integral_residual` 和 `observer_residual`，训练种子为 71、171、271。每组训练只从 18 关采样。评估冻结权重后，`summary_extended.json` 分别汇总训练关和 34 个整关留出场景。CUDA 执行行为克隆和 PPO 更新，轨迹采样及评估使用 CPU。分片命令中的 `8` 为 CPU 进程数。每个训练方案及种子的检查点和评估请分别使用独立的输出目录。固定控制器和残差评估应使用相同的 PyTorch 环境。

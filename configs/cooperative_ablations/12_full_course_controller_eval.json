@@ -1,0 +1,29 @@
+{
+  "schema": "cooperative-full-course-controller-eval-v1",
+  "curriculum_sha256": "8fb2536cdb0beffc724197ee18f0aaff816484fa7ea4d9823d6ce690f46937c7",
+  "seeds": [
+    329101,
+    329102,
+    329103,
+    329104,
+    329201,
+    329202,
+    329203,
+    329204
+  ],
+  "episodes_per_seed": 32,
+  "splits": {
+    "pilot": 1,
+    "standard": 4,
+    "extended": 8
+  },
+  "methods": [
+    "original_pd",
+    "aligned_pd",
+    "reference_preview_pd",
+    "integral_pd",
+    "preview_integral_pd",
+    "startup_integral_pd",
+    "disturbance_observer_pd"
+  ]
+}

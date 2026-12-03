@@ -73,14 +73,19 @@ def collect_segment(policy, env, settings, decisions):
 
         pos_error = (env.vehicle.pos - env.pos[env.clock]).norm(dim=1)
         vel_error = (env.vehicle.vel - env.vel[env.clock]).norm(dim=1)
-        failed = live & ~env.active
+        finished = live & ~env.active
+        failed = finished & (env.boundary_exits | env.spacing_stops)
         loss = (
             settings["position_error_cost"] * pos_error
             + settings["velocity_error_cost"] * vel_error
             + settings["residual_cost"] * correction.square().sum(dim=1)
         )
         reward = -env.dt * loss - settings["failure_penalty"] * failed
-        done = live if env.clock == env.steps else failed
+        arrival_bonus = settings.get("arrival_bonus", 0.0)
+        if arrival_bonus:
+            arrived = finished & (env.arrival_tick >= 0) & ~failed
+            reward = reward + arrival_bonus * arrived
+        done = live if env.clock == env.steps else finished
         buffer.obs[tick] = obs
         buffer.priv[tick] = obs
         buffer.raw[tick] = raw
