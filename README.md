@@ -429,3 +429,31 @@ bash scripts/run_cooperative_course12_parallel.sh learned 8 \
 ```
 
 [残差训练配置](configs/cooperative_ablations/12_full_course_residual.json)支持 `aligned_residual`、`integral_residual` 和 `observer_residual`，训练种子为 71、171、271。每组训练只从 18 关采样。评估冻结权重后，`summary_extended.json` 分别汇总训练关和 34 个整关留出场景。CUDA 执行行为克隆和 PPO 更新，轨迹采样及评估使用 CPU。分片命令中的 `8` 为 CPU 进程数。每个训练方案及种子的检查点和评估请分别使用独立的输出目录。固定控制器和残差评估应使用相同的 PyTorch 环境。
+
+#### 30 m/s 航线的仿真限幅消融
+
+[第 13 轮配置](configs/cooperative_ablations/13_sim_envelope_ablation.json)用同一扰动观测器比较四个仿真控制配置。覆盖 30 m/s 的 20 秒直线关和 90 秒长航关，另用 27.5 m/s 直线关检查低速回归。
+
+| 配置 | 30 m/s 关水平速度指令尺度 | 倾角上限 |
+| --- | ---: | ---: |
+| `baseline` | 38 m/s | 35° |
+| `command_scale_42` | 42 m/s | 35° |
+| `tilt_38` | 38 m/s | 38° |
+| `tilt_40` | 38 m/s | 40° |
+
+基线和两组仅调倾角的配置沿用各关原生速度尺度，所以 27.5 m/s 关原生尺度仍为 35 m/s。速度尺度用于换算速度指令。原任务评分、随机动力学、加速度上限和推力配置沿用第 12 轮。
+
+```bash
+initial=runs/cross_speed_transfer_checkpoints/source/speed175_E_seed71_candidate.pt
+out=runs/course13_sim_envelope
+
+bash scripts/run_cooperative_course12_parallel.sh envelope 8 \
+  --source "$initial" --out "$out" --split replay
+
+bash scripts/run_cooperative_course12_parallel.sh envelope 8 \
+  --source "$initial" --out "$out" --split confirmation
+```
+
+`replay` 使用第 12 轮原来的 8 个种子，`confirmation` 使用另外 8 个。每组每关每方案 256 回合，共 3,072 次 CPU 仿真。也可以追加 `--case speed_straight_30` 或 `--seed 329202` 做小规模试跑，并为试跑指定单独的 `--out`。同一份正式结果可以在再次运行时续跑，对应汇总文件为 `summary_replay.json` 和 `summary_confirmation.json`。
+
+先看原课程通过门槛、配对成功与失败、越界和安全停止。再对照最差一成回合的航迹 P95、末 5 秒沿航线平均速度、终点落后量、倾角贴近上限的比例，以及水平速度指令饱和比例。两组中均优先考虑能改善 30 m/s 尾部误差且在 27.5 m/s 对照关维持表现的较小调整。

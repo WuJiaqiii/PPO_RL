@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if (( $# < 3 )); then
-  printf 'Usage: bash %s {fixed|learned} WORKERS [evaluation arguments]\n' "$0" >&2
+  printf 'Usage: bash %s {fixed|learned|envelope} WORKERS [evaluation arguments]\n' "$0" >&2
   exit 2
 fi
 mode=$1
@@ -21,8 +21,12 @@ case "$mode" in
     entry=scripts/run_cooperative_full_course_residual.py
     action=evaluate
     ;;
+  envelope)
+    entry=scripts/run_cooperative_sim_envelope_ablation.py
+    action=run
+    ;;
   *)
-    printf 'Choose fixed or learned.\n' >&2
+    printf 'Choose fixed, learned or envelope.\n' >&2
     exit 2
     ;;
 esac
