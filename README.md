@@ -505,3 +505,20 @@ python -u scripts/render_cooperative_v2_trajectories.py run \
 `course_sequence.png` 按关卡顺序拼接每关首个成功回合的速度与过载曲线。图中每个区段来自独立回合。`summary.json` 记录已评估的关卡、回放选择和输出位置。回放会在选够样本后停止增加种子，因此回放汇总中的成功数以实际运行批次为分母。
 
 可用 `--level speed_endurance_30` 等参数做单关回放，`--gif-frames 0` 仅生成 CSV 和图表。全课程可将相同命令分配到多个 CPU 进程，各加一个不同的 `--shard k/n`。分片完成后把命令的 `run` 换成 `summarize`，沿用同一组输入参数和输出目录生成汇总。已完成的关卡可以复用，同一次分片运行请使用一致的样本、配置和检查点。训练结束前也可用 `--controller pd --config <课程 YAML> --reference <历史 retained_policy.pt>` 预览仿真回放，另用新的输出目录。
+
+##### 旧关 P95 警告模式与存档续训
+
+续训沿用该运行保存的课程 YAML、预算和训练设备。第 14 轮的 52 关存档可以使用本分支续跑原流程，回放工具也能读取相同的存档。以下命令从原运行的 `last_accepted.pt` 恢复。
+
+```bash
+out=runs/course14_tilt40_seed71
+ref=runs/route_delay_robustness_20261130/full/retained_policy.pt
+
+CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_v2_tilt40.py \
+  --resume --warn-old-course-p95 --fit-device cuda \
+  --reference "$ref" --config "$out/curriculum.yaml" --out "$out"
+```
+
+`--warn-old-course-p95` 将仅有航迹 P95 超限的旧关记录为 `RETENTION_WARNING`，并允许合格的当前关继续累计晋级检查。当前关门槛、旧关成功率容差和安全要求照常执行。警告写入训练日志及 `seed_71/progress.json`。最终认证时，程序用原开发种子重新检查包含警告的旧关，并在 `study_results.json` 中记录仍未恢复的项目。
+
+用原存档出图时，将回放工具的 `--run-dir` 指向 `"$out/seed_71"`。回放会选用该种子已保存的终验权重或最近晋级权重。对不同检查点分别使用独立的回放输出目录。

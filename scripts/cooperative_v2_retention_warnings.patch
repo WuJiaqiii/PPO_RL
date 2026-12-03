@@ -1,0 +1,237 @@
+--- a/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_curriculum.py
++++ b/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_curriculum.py
+@@ -6,6 +6,7 @@
+ import fcntl
+ from hashlib import sha256
+ import json
++from math import isfinite
+ from pathlib import Path
+ from statistics import median
+ import subprocess
+@@ -448,21 +449,80 @@
+         )
+
+
++def previous_success_and_safety_ok(now, before, settings, count_key):
++    return (
++        now["successes"] >= before["successes"] - settings[count_key]
++        and now["boundary_exits"] == 0
++        and now["spacing_safety_stops"] == 0
++    )
++
++
+ def previous_ok(now, before, settings, count_key):
+-    checks = (
+-        now["successes"] >= before["successes"] - settings[count_key],
+-        now["boundary_exits"] == 0,
+-        now["spacing_safety_stops"] == 0,
+-    )
++    if not previous_success_and_safety_ok(now, before, settings, count_key):
++        return False
+     p95_key = "median_path_error_p95_m"
+     if p95_key in before:
+         return (
+-            all(checks)
+-            and now.get(p95_key, float("inf"))
++            now.get(p95_key, float("inf"))
+             <= before[p95_key]
+             + settings["max_old_course_median_episode_p95_increase_m"]
+         )
+-    return all(checks)
++    return True
++
++
++RETENTION_COUNT_KEY = "max_extra_old_course_failures_per_64_episodes"
++
++
++def retention_gate(levels, prior, anchors, settings, *, warn_p95):
++    blockers = []
++    warnings = []
++    metric = "median_path_error_p95_m"
++    allowance = settings["max_old_course_median_episode_p95_increase_m"]
++    for index, score in prior.items():
++        baseline = anchors[index]
++        if previous_ok(score, baseline, settings, RETENTION_COUNT_KEY):
++            continue
++        name = levels[index][1]["id"]
++        if (
++            warn_p95
++            and previous_success_and_safety_ok(score, baseline, settings, RETENTION_COUNT_KEY)
++            and metric in baseline and metric in score
++            and isfinite(baseline[metric]) and isfinite(score[metric])
++            and score[metric] > baseline[metric] + allowance
++        ):
++            warnings.append({
++                "level": name,
++                "metric": metric,
++                "anchor_m": baseline[metric],
++                "observed_m": score[metric],
++                "delta_m": score[metric] - baseline[metric],
++                "allowed_increase_m": allowance,
++            })
++        else:
++            blockers.append(name)
++    return blockers, warnings
++
++
++def recheck_warned_levels(c, student, progress, anchors, settings):
++    warned = {
++        warning["level"]
++        for record in progress["levels"]
++        for check in record["checks"]
++        for warning in check.get("retention_warnings", [])
++    }
++    result = {}
++    for index, (_, level) in enumerate(c.levels):
++        name = level["id"]
++        if name in warned:
++            metrics, _ = c.score(
++                student, index, settings["seeds"], settings["episodes_per_seed_per_level"]
++            )
++            result[name] = {
++                "anchor": anchors[index],
++                "final": metrics,
++                "passed": previous_ok(metrics, anchors[index], settings, RETENTION_COUNT_KEY),
++            }
++    return result
+
+
+ def train(c, seed, out, *, resume=False):
+@@ -470,6 +530,7 @@
+     settings, training = c.evaluation["development"], c.train
+     seeds, count = settings["seeds"], settings["episodes_per_seed_per_level"]
+     student = c.new_policy(seed)
++    warn_p95 = getattr(c.args, "warn_old_course_p95", False)
+     accepted = out / "last_accepted.pt"
+     if resume and accepted.is_file():
+         saved = torch.load(accepted, map_location="cpu", weights_only=True)
+@@ -516,6 +577,7 @@
+     incumbent = copy.deepcopy(student.state_dict())
+     anchors = [record["checks"][-1]["current"] for record in progress["levels"]]
+     latest_in_stage = {record["course"]: i for i, record in enumerate(progress["levels"])}
++    progress["old_course_p95_policy"] = "warn" if warn_p95 else "strict"
+     save(out / "progress.json", progress)
+     for i in range(start, len(c.levels)):
+         stage, level = c.levels[i]
+@@ -544,22 +606,16 @@
+                 continue
+             score, _ = c.score(student, i, seeds, count)
+             prior = {k: c.score(student, k, seeds, count)[0] for k in previous}
+-            regressions = [
+-                c.levels[k][1]["id"]
+-                for k, value in prior.items()
+-                if not previous_ok(
+-                    value,
+-                    anchors[k],
+-                    settings,
+-                    "max_extra_old_course_failures_per_64_episodes",
+-                )
+-            ]
++            blockers, warnings = retention_gate(
++                c.levels, prior, anchors, settings, warn_p95=warn_p95
++            )
++            regressions = [*blockers, *(warning["level"] for warning in warnings)]
+             ok = (
+                 score["successes"] >= settings["minimum_successes_per_level"]
+                 and score["boundary_exits"] <= settings["max_boundary_exits"]
+                 and score["spacing_safety_stops"]
+                 <= settings["max_spacing_safety_stops"]
+-                and not regressions
++                and not blockers
+             )
+             consecutive = consecutive + 1 if ok else 0
+             record["checks"].append(
+@@ -568,13 +624,20 @@
+                     "current": score,
+                     "previous": {c.levels[k][1]["id"]: val for k, val in prior.items()},
+                     "regressions": regressions,
++                    "blocking_regressions": blockers,
++                    "retention_warnings": warnings,
+                     "consecutive_passes": consecutive,
+                 }
+             )
+             print(
+-                f"CHECK seed={seed} {level['id']} round={step} pass={ok} score={score['successes']}/{score['episodes']} regressions={regressions}",
++                f"CHECK seed={seed} {level['id']} round={step} pass={ok} score={score['successes']}/{score['episodes']} regressions={regressions} blockers={blockers}",
+                 flush=True,
+             )
++            for warning in warnings:
++                print(
++                    f"RETENTION_WARNING seed={seed} current={level['id']} round={step} {json.dumps(warning)}",
++                    flush=True,
++                )
+             save(out / "progress.json", progress)
+             if consecutive >= settings["consecutive_passing_checks"]:
+                 anchors.append(score)
+@@ -600,12 +663,15 @@
+         save(out / "progress.json", progress)
+     progress["status"] = "independent_holdout"
+     save(out / "progress.json", progress)
+-    progress["certified"] = independent(c, student, seed, out)
++    retention_rechecks = recheck_warned_levels(c, student, progress, anchors, settings)
++    progress["certified"] = independent(
++        c, student, seed, out, retention_rechecks=retention_rechecks
++    )
+     progress["status"] = "completed"
+     save(out / "progress.json", progress)
+
+
+-def independent(c, trained, seed, out):
++def independent(c, trained, seed, out, *, retention_rechecks=None):
+     settings = c.evaluation["independent_holdout"]
+     seeds, n = settings["seeds"], settings["episodes_per_seed_per_level"]
+     original = c.archived.actor()
+@@ -648,7 +714,9 @@
+             ],
+         },
+     )
+-    accept = not (failed or old)
++    rechecks = retention_rechecks or {}
++    unresolved = [name for name, check in rechecks.items() if not check["passed"]]
++    accept = not (failed or old or unresolved)
+     if accept:
+         c.snapshot(out / "certified_policy.pt", trained, seed, len(c.levels))
+     save(
+@@ -657,6 +725,8 @@
+             "certified": accept,
+             "failing_levels": failed,
+             "archived_regressions": old,
++            "native_retention_rechecks": rechecks,
++            "unresolved_retention_warnings": unresolved,
+             "reports": reports,
+         },
+     )
+@@ -730,7 +800,11 @@
+             raise ValueError("Resume must use the original configuration, settings and seeds")
+     else:
+         config_snapshot.write_bytes(config_bytes)
+-        save(launch_file, {**manifest, "seeds": seeds})
++        save(launch_file, {
++            **manifest,
++            "seeds": seeds,
++            "initial_old_course_p95_policy": "warn" if c.args.warn_old_course_p95 else "strict",
++        })
+     options = [
+         sys.executable,
+         "-u",
+@@ -754,6 +828,8 @@
+         options += ["--reference", str(c.args.reference)]
+     if resume:
+         options += ["--resume-worker"]
++    if c.args.warn_old_course_p95:
++        options += ["--warn-old-course-p95"]
+
+     def run(seed):
+         with (c.args.out / f"seed_{seed}.log").open("a" if resume else "w") as log:
+@@ -805,6 +881,11 @@
+     parser.add_argument("--rollout-episodes", type=int, help="Rollouts per training round")
+     parser.add_argument("--fit-batch-size", type=int, help="Maximum actor minibatch size")
+     parser.add_argument("--fit-updates-per-round", type=int, help="Actor updates per training round")
++    parser.add_argument(
++        "--warn-old-course-p95",
++        action="store_true",
++        help="Continue on old-course P95-only regressions and require a strict final recheck",
++    )
+     mode = parser.add_mutually_exclusive_group(required=True)
+     mode.add_argument("--from-scratch", action="store_true")
+     mode.add_argument("--resume", action="store_true", help="Restart at the last accepted level boundary")
