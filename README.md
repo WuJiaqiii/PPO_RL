@@ -484,3 +484,24 @@ CUDA_VISIBLE_DEVICES=0 python -u "$entry" --resume --fit-device cuda \
 ```
 
 `seed_71/progress.json` 记录关卡与晋级状态，`seed_71/last_accepted.pt` 保存最近的晋级权重。若某关耗尽预算，状态为 `stopped_at_gate`。通过 52 关后自动运行独立终验，结果保存在 `seed_71/study_results.json`。
+
+#### 59 关随机航线与轨迹回放
+
+[59 关 YAML](configs/cooperative_flight_curriculum_v2_3km_30mps_tilt40_randomized59.yaml)保留原课程，追加两道按种子生成的仿真长航线。要从随机权重开始训练，在第 14 轮训练命令中追加 `--config configs/cooperative_flight_curriculum_v2_3km_30mps_tilt40_randomized59.yaml`，并使用新的输出目录。
+
+轨迹评估使用已有检查点和该次运行保存的 `curriculum.yaml`。默认优先选终验通过的权重，否则使用最近晋级权重，只评估检查点已通过的关卡。按原课程独立评估种子重放，每关按种子和槽位顺序选出前两个成功回合。若成功回合不足，汇总会记录实际选到的数量。
+
+```bash
+python -m pip install -e '.[trajectories]'
+
+run=runs/course16_tilt40_randomized59/seed_71
+out=runs/course16_trajectory_report_seed71
+python -u scripts/render_cooperative_v2_trajectories.py run \
+  --run-dir "$run" --out "$out" --examples-per-level 2
+```
+
+每关目录中包含 3D GIF、速度和过载 PNG，以及按仿真策略步记录的 CSV。GIF 带时标并压缩播放长度。速度曲线比较受控无人机和自身预定参考的水平速度，CSV 同时记录三维速度。过载为每个策略步平均比力的模，计算为速度差分得到的加速度减去 NED 重力向量，再取模并除以重力加速度。首个采样点无前一步，因此过载记为缺失。
+
+`course_sequence.png` 按关卡顺序拼接每关首个成功回合的速度与过载曲线。图中每个区段来自独立回合。`summary.json` 记录已评估的关卡、回放选择和输出位置。回放会在选够样本后停止增加种子，因此回放汇总中的成功数以实际运行批次为分母。
+
+可用 `--level speed_endurance_30` 等参数做单关回放，`--gif-frames 0` 仅生成 CSV 和图表。全课程可将相同命令分配到多个 CPU 进程，各加一个不同的 `--shard k/n`。分片完成后把命令的 `run` 换成 `summarize`，沿用同一组输入参数和输出目录生成汇总。已完成的关卡可以复用，同一次分片运行请使用一致的样本、配置和检查点。训练结束前也可用 `--controller pd --config <课程 YAML> --reference <历史 retained_policy.pt>` 预览仿真回放，另用新的输出目录。

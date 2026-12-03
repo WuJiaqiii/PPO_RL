@@ -9,6 +9,9 @@ description = "Vectorized UAV flight simulation with asymmetric velocity-policy 
 requires-python = ">=3.10"
 dependencies = ["torch>=2.1", "PyYAML>=6,<7"]
 
+[project.optional-dependencies]
+trajectories = ["matplotlib>=3.7", "numpy>=1.23", "Pillow>=9"]
+
 [tool.setuptools.dynamic]
 version = {attr = "pursuit_rl.__version__"}
 
