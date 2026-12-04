@@ -1,0 +1,117 @@
+# Reward weights are shared by task family, never tuned per course.
+schema: task-conditioned-dagger-ppo-v1
+curriculum: configs/cooperative_flight_curriculum_v2_3km_30mps_tilt40_randomized59.yaml
+description: Original 59 courses, task-conditioned DAgger followed by on-policy PPO.
+dynamic_capture_radius_m: 1.0
+physical_profile:
+  velocity_scale: [4.0, 4.0, 2.0]
+  acceleration_limit: 5.0
+  velocity_gain: 2.0
+  attitude_gain: 4.0
+safety:
+  max_speed_mps: 45.0
+  hard_tilt_deg: 65.0
+  max_thrust_load_g: 2.5
+teacher:
+  tracking_method: route_pd
+  reach_method: goal_pd
+  privileged: false
+  kp: 1.15
+  kd: 1.85
+baselines:
+  methods: [route_pd, aligned_route_pd, goal_pd]
+  kp: 1.15
+  kd: 1.85
+model:
+  hidden_actor: [64, 64]
+  hidden_critic: [128, 128]
+  log_std_init: -3.5065578973  # std = 0.03 in normalized action units
+  log_std_min: -4.6051701860
+  actor_lr: 0.00003
+  critic_lr: 0.0003
+  batch_size: 2048
+  epochs: 3
+  clip: 0.15
+  target_kl: 0.01
+  ent_coef: 0.0
+  max_grad_norm: 0.5
+training:
+  mode: dagger_ppo
+  parallel_envs: 256
+  retention_envs: 64
+  max_rounds_per_level: 24
+  check_every_rounds: 2
+  label_stride: 4
+  max_labels_per_rollout: 20000
+  replay_capacity_per_course: 12000
+  current_replay_fraction: 0.5
+  teacher_mix_decay: 0.5
+  teacher_mix_min: 0.0
+  imitation_updates: 512
+  minimum_imitation_updates: 64
+  imitation_update_decay: 0.85
+  imitation_batch_size: 2048
+  imitation_lr: 0.00016
+  rollout_steps: 512
+  on_retention_regression: warn
+  on_unpassed_level: stop
+rewards:
+  common:
+    failure_penalty: 30.0
+    failure_remaining_cost_per_s: 4.0
+    smoothness_weight: 0.005
+    smoothness_clip: 4.0
+    command_acceleration_scale_mps2: 5.0
+    soft_speed_fraction: 0.9
+    speed_risk_weight: 0.05
+    soft_tilt_deg: 37.0
+    tilt_risk_weight: 0.05
+  follow:
+    discount_time_s: 60.0
+    advantage_time_s: 3.0
+    position_scale_m: 1.0
+    velocity_scale_mps: 2.0
+    spacing_scale_m: 2.0
+    quality_weight: 1.0
+    in_band_weight: 0.5
+    position_weight: 0.3
+    velocity_weight: 0.1
+    spacing_weight: 0.25
+    cost_clip: 4.0
+    potential_weight: 0.5
+  reach:
+    discount_time_s: 120.0
+    advantage_time_s: 5.0
+    time_cost: 0.03
+    success_bonus: 30.0
+    timeout_penalty: 25.0
+    potential_weight: 3.0
+    far_scale_m: 300.0
+    near_scale_m: 12.0
+    far_fraction: 0.75
+    closing_weight: 0.0
+    closing_scale_mps: 30.0
+    cpa_weight: 0.0
+    cpa_horizon_s: 2.0
+  track:
+    discount_time_s: 120.0
+    advantage_time_s: 3.0
+    position_scale_m: 1.0
+    velocity_scale_mps: 2.0
+    quality_weight: 1.0
+    position_weight: 0.3
+    velocity_weight: 0.1
+    cost_clip: 4.0
+    potential_weight: 0.5
+evaluation:
+  minimum_success_rate: 0.90625
+  consecutive_passing_checks: 2
+  max_old_success_drop: 2
+  max_old_p95_increase_m: 0.04
+  development:
+    seeds: [519101, 519102]
+    episodes_per_seed: 32
+  holdout:
+    seeds: [519201, 519202, 519203, 519204]
+    episodes_per_seed: 32
+additional_courses: []

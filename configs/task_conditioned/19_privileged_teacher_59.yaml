@@ -1,0 +1,4 @@
+extends: 19_dagger_ppo_59.yaml
+description: Teacher-only true wind/drag compensation; evaluation PD remains unprivileged.
+teacher:
+  privileged: true

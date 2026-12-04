@@ -1,0 +1,4 @@
+extends: 19_dagger_ppo_59.yaml
+description: Same conditional student and teacher supervision; no PPO updates.
+training:
+  mode: dagger_only

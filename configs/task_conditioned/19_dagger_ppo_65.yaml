@@ -1,0 +1,29 @@
+extends: 19_dagger_ppo_59.yaml
+description: Original 59 courses plus six actual moving-target first-entry tasks.
+additional_courses:
+  - id: capture_straight_low
+    task: moving_rendezvous
+    reference_level: moving_reference_straight
+    initial_separation_m: [30, 60]
+  - id: capture_variable_low
+    task: moving_rendezvous
+    reference_level: moving_reference_variable
+    initial_separation_m: [40, 80]
+  - id: capture_curve_joint_low
+    task: moving_rendezvous
+    reference_level: moving_reference_curve_joint
+    initial_separation_m: [40, 80]
+  - id: capture_straight_10
+    task: moving_rendezvous
+    reference_level: speed_straight_10
+    initial_separation_m: [80, 150]
+    horizon_s: 60
+  - id: capture_joint_20
+    task: moving_rendezvous
+    reference_level: speed_straight_20_joint
+    initial_separation_m: [120, 200]
+    horizon_s: 60
+  - id: capture_random_peak30
+    task: moving_rendezvous
+    reference_level: endurance_random_peak30
+    initial_separation_m: [120, 240]

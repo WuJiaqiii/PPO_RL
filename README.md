@@ -522,3 +522,13 @@ CUDA_VISIBLE_DEVICES=0 python -u scripts/run_cooperative_v2_tilt40.py \
 `--warn-old-course-p95` 将仅有航迹 P95 超限的旧关记录为 `RETENTION_WARNING`，并允许合格的当前关继续累计晋级检查。当前关门槛、旧关成功率容差和安全要求照常执行。警告写入训练日志及 `seed_71/progress.json`。最终认证时，程序用原开发种子重新检查包含警告的旧关，并在 `study_results.json` 中记录仍未恢复的项目。
 
 用原存档出图时，将回放工具的 `--run-dir` 指向 `"$out/seed_71"`。回放会选用该种子已保存的终验权重或最近晋级权重。对不同检查点分别使用独立的回放输出目录。
+
+
+### 任务条件化 DAgger＋PPO（Course 19）
+
+新增独立训练入口，区分 PD 教师、特权教师、轨迹 PD 与目标 PD 评估基线。跟随、首次交会和持续跟踪使用独立的逐步奖励，共享条件化策略。原 59 关配置与追加 6 个动态交会的 65 关配置，以及纯 DAgger、DAgger＋PPO、特权教师消融均已提供。完整命令、奖励定义、信息边界及检查点兼容说明见 [任务条件化课程文档](docs/task_conditioned_curriculum.md)。
+
+```bash
+python scripts/run_task_conditioned_curriculum.py smoke --device cuda --out runs/course19_smoke
+python -u scripts/run_task_conditioned_curriculum.py train --experiment configs/task_conditioned/19_dagger_ppo_65.yaml --seed 71 --device cuda --out runs/course19_65/seed_71
+```

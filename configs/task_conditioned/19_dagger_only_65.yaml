@@ -1,0 +1,4 @@
+extends: 19_dagger_ppo_65.yaml
+description: Matched 65-course DAgger-only control for the DAgger plus PPO experiment.
+training:
+  mode: dagger_only
