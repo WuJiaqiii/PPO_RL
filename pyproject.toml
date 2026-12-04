@@ -10,6 +10,7 @@ requires-python = ">=3.10"
 dependencies = ["torch>=2.1", "PyYAML>=6,<7"]
 
 [project.optional-dependencies]
+pn = ["numpy>=1.23"]
 trajectories = ["matplotlib>=3.7", "numpy>=1.23", "Pillow>=9"]
 
 [tool.setuptools.dynamic]

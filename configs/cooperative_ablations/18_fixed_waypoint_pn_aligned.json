@@ -1,0 +1,5 @@
+{
+  "extends": "18_fixed_waypoint_pn.json",
+  "description": "Controlled initial-heading sensitivity: all controllers receive the same yaw reset, 15 degrees either side of the known goal bearing. All other native states, wind, delay, limits, deadlines and scoring remain matched.",
+  "launch": {"heading": "goal_aligned", "offset_deg": 15.0}
+}

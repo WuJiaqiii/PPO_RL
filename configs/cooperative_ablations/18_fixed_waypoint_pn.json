@@ -1,0 +1,42 @@
+{
+  "schema": "cooperative-fixed-waypoint-pn-comparison-v1",
+  "curriculum": "../cooperative_flight_curriculum_v2_3km_30mps_tilt40.yaml",
+  "curriculum_sha256": "a9268ffb9897d0cff32f09d25ea08e1ddee3e78ccf0c3fd1a8564130294a8373",
+  "description": "Native six fixed-waypoint first-entry courses; frozen student, route PD, direct-goal PD, pure PN constant-speed turn-rate references N=3/4/5, and a separate acceleration-adapter diagnostic. No CVC, target acceleration compensation, altitude PD, or terminal PD switch.",
+  "levels": [
+    "rendezvous_near_calm",
+    "rendezvous_medium_calm",
+    "rendezvous_far_calm",
+    "rendezvous_far_gust",
+    "rendezvous_far_delay",
+    "rendezvous_far_joint"
+  ],
+  "methods": ["student", "route_pd", "goal_pd", "ppn_3", "ppn_4", "ppn_5", "ppn_acceleration_3"],
+  "pn": {
+    "variant": "pure_pn_normal_to_own_velocity",
+    "velocity_interface": "constant_speed_reference_direction_integrates_N_times_LOS_angular_rate",
+    "minimum_range_m": 0.25,
+    "acceleration_low_speed_mps": 0.5,
+    "cruise_speed_source": "announced_static_route_cruise",
+    "acceleration_speed_hold": true,
+    "navigation_constants": {"ppn_3": 3.0, "ppn_4": 4.0, "ppn_5": 5.0},
+    "acceleration_methods": {"ppn_acceleration_3": 3.0}
+  },
+  "goal_pd": {"kp": 1.15, "kd": 1.85},
+  "launch": {"heading": "native", "offset_deg": 0.0},
+  "splits": {
+    "pilot": {"seeds": [409801], "episodes_per_seed": 8},
+    "development": {"seeds": [409801, 409802], "episodes_per_seed": 32},
+    "holdout": {
+      "seeds": [410001, 410002, 410003, 410004, 410005, 410006, 410007, 410008],
+      "episodes_per_seed": 32
+    }
+  },
+  "reporting": {
+    "primary": "native_first_entry_success_with_zero_boundary_or_spacing_safety_exits",
+    "arrival_time": "conditional_median_and_mean_with_timeouts_at_native_horizon",
+    "terminal_speed": "reported_separately_not_a_native_success_constraint",
+    "model_selection": "report_all_predeclared_N_values; select_only_on_development",
+    "claim_scope": "static known-waypoint approach; not dynamic-target or all-course certification"
+  }
+}
