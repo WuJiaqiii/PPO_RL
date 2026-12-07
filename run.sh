@@ -2,13 +2,36 @@
 set -euo pipefail
 
 usage() {
-  printf 'Usage: %s SOURCE_RUN OUTPUT [cuda|cuda:N|cpu]\n' "$0"
+  printf 'Usage: %s generalize SOURCE_RUN OUTPUT [cuda|cuda:N|cpu] [options]\n' "$0"
+  printf '       %s SOURCE_RUN OUTPUT [cuda|cuda:N|cpu]\n' "$0"
+  printf 'Generalization options: --smoke, --training-seeds 71 171 271, --experiment FILE\n'
 }
 
 if [[ "${1:-}" == "--help" ]]; then
   usage
   exit 0
 fi
+python=${PYTHON:-python}
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+if [[ "${1:-}" == "generalize" ]]; then
+  shift
+  if [[ "$#" -lt 2 ]]; then
+    usage >&2
+    exit 2
+  fi
+  source_run=$1
+  out=$2
+  shift 2
+  device=cuda
+  if [[ "$#" -gt 0 && "$1" != --* ]]; then
+    device=$1
+    shift
+  fi
+  exec "$python" -u "$repo/scripts/run_course19_generalization.py" "$@" \
+    --device "$device" --run-dir "$source_run" --out "$out"
+fi
+
 if [[ "$#" -lt 2 || "$#" -gt 3 ]]; then
   usage >&2
   exit 2
@@ -17,8 +40,6 @@ fi
 source_run=$1
 out=$2
 device=${3:-cuda}
-python=${PYTHON:-python}
-repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 mkdir -p -- "$out"
 
 for mode in trim fork panel; do

@@ -33,6 +33,14 @@ CUDA_VISIBLE_DEVICES=0 python -u scripts/run_task_conditioned_curriculum.py eval
 
 ## 诊断与其他入口
 
+下一批高速与强扰动泛化实验从同一 Course 19 晋级权重分流，运行方式和判读见[泛化实验说明](docs/course19_generalization.md)。
+
+```bash
+CUDA_VISIBLE_DEVICES=0 bash run.sh generalize "$run" runs/course19_generalization cuda
+```
+
+配平、旧关采样分流和冻结宽面板使用原诊断入口。
+
 ```bash
 CUDA_VISIBLE_DEVICES=0 bash run.sh "$run" runs/course19_clean_diagnostics cuda
 ```

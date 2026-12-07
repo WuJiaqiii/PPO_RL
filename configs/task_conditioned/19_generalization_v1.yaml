@@ -1,0 +1,34 @@
+training:
+  rounds: 4
+  environments_per_course: 32
+  dagger_updates: 256
+  rehearsal_updates_per_round: 8
+  rehearsal_lr: 0.00003
+  shared_courses:
+    - speed_straight_125
+    - speed_straight_15
+    - speed_straight_20
+    - speed_straight_275
+    - speed_straight_30
+  disturbance_pairs:  # low disturbance, increased disturbance
+    - [speed_straight_20, speed_straight_20_wind]
+    - [speed_straight_20, speed_straight_20_delay]
+    - [moving_reference_curve, moving_reference_curve_gust]
+    - [turns_calm, turns_gust]
+  rehearsal_courses:
+    - speed_straight_125
+    - speed_straight_15
+    - speed_straight_20
+
+evaluation:
+  scenario_seeds: [5351101, 5351102, 5351103, 5351104]
+  episodes_per_seed: 16
+  groups:
+    easy_control: [line_sustained_calm]
+    retention: [speed_straight_125, speed_straight_15, speed_straight_20]
+    high_speed: [speed_straight_275, speed_straight_30]
+    disturbance_probes: [speed_straight_20_wind, speed_straight_20_delay, turns_gust, moving_reference_curve_gust]
+    withheld_combinations: [speed_straight_20_joint, moving_reference_curve_joint, unseen_gust, unseen_joint]
+    withheld_maneuvers: [speed_curve_20, speed_curve_25, speed_variable_25]
+    withheld_endurance: [endurance_random_25, endurance_random_peak30]
+  withheld_groups: [withheld_combinations, withheld_maneuvers, withheld_endurance]
