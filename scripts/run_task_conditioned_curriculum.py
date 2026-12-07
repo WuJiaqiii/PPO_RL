@@ -1,14 +1,12 @@
 """Train/evaluate task-conditioned DAgger + PPO with explicitly separate PD roles."""
 
 import argparse
-from contextlib import contextmanager
 import fcntl
 from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
 import sys
-from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -16,57 +14,25 @@ sys.path.insert(0, str(ROOT))
 import torch
 import yaml
 
+from pursuit_rl.artifacts.course19 import ORIGINAL_CODE_HINT, code_identity
+from pursuit_rl.artifacts.io import file_sha256, read_json, write_json
 from pursuit_rl.curriculum.controllers import teacher_for
+from pursuit_rl.curriculum.native_runtime import native_api
 from pursuit_rl.curriculum.task_conditioned import (
     CourseFactory, OBSERVATION_DIM, SCHEMA, configuration_hash, load_experiment,
 )
+from pursuit_rl.evaluation.pairing import match_episode_rows
 from pursuit_rl.learning.ppo import AsymmetricPPO
 from pursuit_rl.training.task_conditioned import (
     DAggerReplay, collect_dagger, evaluate_method, fit_imitation,
     model_configuration, ppo_episode, summarize_rows, train,
 )
-from run_cooperative_v2 import prepare_runner
 
 DEFAULT = ROOT / "configs/task_conditioned/19_dagger_ppo_59.yaml"
 
 
-def write_json(path, value):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
-    temporary.replace(path)
-
-
-def code_identity():
-    paths = [Path(__file__), ROOT / "pursuit_rl/learning/ppo.py", ROOT / "pursuit_rl/learning/buffers.py",
-             ROOT / "pursuit_rl/simulation/torch_backend.py", ROOT / "pursuit_rl/simulation/rescue_control.py",
-             ROOT / "pursuit_rl/training/task_conditioned.py", ROOT / "pursuit_rl/config/defaults.yaml",
-             ROOT / "pursuit_rl/config/schema.py", ROOT / "pursuit_rl/config/rescue.py",
-             ROOT / "scripts/run_cooperative_v2.py", ROOT / "scripts/cooperative_v2_runner.patch",
-             ROOT / "docs/cooperative-flight/source_snapshot.zip"]
-    paths.extend((ROOT / "pursuit_rl/curriculum").glob("*.py"))
-    return {str(path.relative_to(ROOT)): sha256(path.read_bytes()).hexdigest() for path in sorted(paths)}
-
-
-@contextmanager
-def native_api():
-    with TemporaryDirectory(prefix="task-conditioned-flight-") as temporary:
-        directory = prepare_runner(Path(temporary)).parent
-        sys.path.insert(0, str(directory))
-        try:
-            import cooperative_curriculum as api
-            api.integrated.configure(ROOT)
-            yield api
-        finally:
-            sys.path.remove(str(directory))
-
-
 def paired(a, b):
-    left, right = {(r["seed"], r["slot"]): r for r in a}, {(r["seed"], r["slot"]): r for r in b}
-    if len(left) != len(a) or len(right) != len(b) or left.keys() != right.keys():
-        raise ValueError("Evaluation methods must use identical episode identifiers")
-    pairs = [(row, right[key]) for key, row in left.items()]
+    pairs = match_episode_rows(a, b)
     return {"episodes": len(pairs),
             "student_only_successes": sum(x["success"] and not y["success"] for x, y in pairs),
             "baseline_only_successes": sum(y["success"] and not x["success"] for x, y in pairs),
@@ -78,8 +44,9 @@ def evaluation(args, factory, fingerprint):
     saved = torch.load(BytesIO(checkpoint_bytes), map_location="cpu", weights_only=True)
     if saved.get("schema") != SCHEMA or saved["identity"]["configuration_sha256"] != fingerprint:
         raise ValueError("Checkpoint and resolved experiment differ")
-    if saved["identity"]["code"] != code_identity():
-        raise ValueError("Evaluation code differs from checkpoint provenance")
+    code = code_identity()
+    if saved["identity"]["code"] != code:
+        raise ValueError(f"Evaluation code differs from checkpoint provenance. {ORIGINAL_CODE_HINT}")
     if saved["identity"]["smoke"]:
         raise ValueError("Smoke checkpoints cannot be reported as full experiments")
     model = AsymmetricPPO(OBSERVATION_DIM, OBSERVATION_DIM, saved["model_config"], device=args.device, create_optimizers=False)
@@ -92,7 +59,7 @@ def evaluation(args, factory, fingerprint):
     methods = ["student", *factory.experiment["baselines"]["methods"]]
     identity = {"checkpoint_sha256": sha256(checkpoint_bytes).hexdigest(),
                 "configuration_sha256": fingerprint, "split": args.split,
-                "methods": methods, "device": args.device, "code": code_identity(),
+                "methods": methods, "device": args.device, "code": code,
                 "training_seed": saved["identity"]["seed"],
                 "training_status": saved["progress"]["status"],
                 "passed_course_count": len(saved["progress"]["passed"]),
@@ -105,7 +72,7 @@ def evaluation(args, factory, fingerprint):
         course = factory.courses[index]
         path = args.out / "rounds" / course.name / f"{seed}.json"
         if path.exists():
-            existing = json.loads(path.read_text())
+            existing = read_json(path)
             if existing["identity"] != identity:
                 raise ValueError(f"Existing evaluation identity differs: {path}")
             continue
@@ -128,7 +95,7 @@ def evaluation(args, factory, fingerprint):
             if not path.exists():
                 missing.append([course.name, seed])
                 continue
-            record = json.loads(path.read_text())
+            record = read_json(path)
             if record["identity"] != identity:
                 raise ValueError("Cannot aggregate different experiment identities")
             for method, value in record["methods"].items():
@@ -237,10 +204,12 @@ def main():
                 identity = {"configuration_sha256": fingerprint, "code": code_identity(),
                             "seed": args.seed, "device": args.device, "smoke": False,
                             "torch_version": str(torch.__version__),
-                            "legacy_actor_sha256": sha256(args.init_legacy.read_bytes()).hexdigest() if args.init_legacy else None}
+                            "legacy_actor_sha256": file_sha256(args.init_legacy) if args.init_legacy else None}
                 if args.resume:
-                    previous = json.loads((args.out / "launch.json").read_text())
+                    previous = read_json(args.out / "launch.json")
                     identity["legacy_actor_sha256"] = previous["identity"]["legacy_actor_sha256"]
+                    if previous["identity"]["code"] != identity["code"]:
+                        raise ValueError(f"Resume code differs from checkpoint provenance. {ORIGINAL_CODE_HINT}")
                     if previous["identity"] != identity:
                         raise ValueError("Resume launch identity differs; original manifest was preserved")
                 elif (args.out / "launch.json").exists():

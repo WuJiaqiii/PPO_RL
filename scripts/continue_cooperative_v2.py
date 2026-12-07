@@ -2,7 +2,6 @@
 
 import argparse
 import copy
-from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -17,19 +16,9 @@ from evaluate_cooperative_v2_entry import (
 )
 from run_cooperative_v2 import CONFIG, REPO, prepare_runner
 
-
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def write_json(path, data):
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
-
-
-def digest(path):
-    return sha256(path.read_bytes()).hexdigest()
+from pursuit_rl.artifacts.io import file_sha256 as digest
+from pursuit_rl.artifacts.io import read_json
+from pursuit_rl.artifacts.io import write_legacy_json as write_json
 
 
 class EvaluationCache:

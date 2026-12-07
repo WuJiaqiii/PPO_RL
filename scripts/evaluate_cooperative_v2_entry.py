@@ -11,6 +11,8 @@ from types import SimpleNamespace
 
 from run_cooperative_v2 import CONFIG, REPO, prepare_runner
 
+from pursuit_rl.evaluation.pairing import match_episode_rows
+
 
 def anchor_indices(curriculum, count):
     latest = {}
@@ -51,11 +53,7 @@ def passes_level(metrics, settings):
 
 
 def paired_comparison(actor_rows, pd_rows):
-    actor = {(row["seed"], row["slot"]): row for row in actor_rows}
-    pd = {(row["seed"], row["slot"]): row for row in pd_rows}
-    if len(actor) != len(actor_rows) or len(pd) != len(pd_rows) or actor.keys() != pd.keys():
-        raise ValueError("Actor and PD evaluations do not have matching episode identifiers")
-    pairs = [(row, pd[key]) for key, row in actor.items()]
+    pairs = match_episode_rows(actor_rows, pd_rows)
     result = {
         "episodes": len(pairs),
         "actor_only_successes": sum(a["success"] and not b["success"] for a, b in pairs),

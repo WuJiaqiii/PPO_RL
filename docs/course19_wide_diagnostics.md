@@ -1,9 +1,8 @@
 # Course 19 大范围排查启动说明
 
-从运行原 Course 19 的项目根目录解压。使用服务器上原有的 Python 与 PyTorch CUDA 环境。源目录应包含 `launch.json`、`last_accepted.pt` 和 `last.pt`。程序核验存档的配置与原实验代码哈希。
+在训练存档匹配的仓库版本中运行。使用服务器上原有的 Python 与 PyTorch CUDA 环境。源目录应包含 `launch.json`、`last_accepted.pt` 和 `last.pt`。如果已有 2026-12-07 宽面板结果，按照[历史存档指南](legacy_experiments.md#course-19-旧存档)从旧版本补齐缺失的场景。
 
 ```bash
-unzip course19_wide_diagnostics_20261207.zip -d .
 source_run=runs/course19_65/seed_71
 out=runs/course19_wide_20261207
 mkdir -p "$out"
@@ -20,6 +19,12 @@ CUDA_VISIBLE_DEVICES=0 python -u scripts/run_course19_diagnostics.py trim \
 | `fork` | 从第 39 关晋级模型出发。默认 4 轮，固定评估 12.5、15、20、27.5、30 m/s 和未见航线加风 | 共同 DAgger 权重分出纯 DAgger、随机旧关 PPO 和固定旧关配额 PPO。保存阶段评估、预算和候选检查点 |
 
 ## 启动
+
+清理版的新存档可用下列批处理命令在单卡上依次运行配平、分流和宽面板。日志追加到输出目录下的三个 `.log` 文件，任一阶段报错时脚本返回该阶段的退出码。
+
+```bash
+CUDA_VISIBLE_DEVICES=0 bash run.sh "$source_run" "$out" cuda
+```
 
 多卡时可以给三项实验分配不同的可见设备。单卡时可以先跑 `trim` 和 `fork`，最后启动 `panel`。以下示例使用 GPU 0，逐条运行。
 

@@ -14,16 +14,45 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from run_task_conditioned_curriculum import DEFAULT, native_api
+from run_task_conditioned_curriculum import DEFAULT
+from pursuit_rl.curriculum.native_runtime import native_api
 from pursuit_rl.curriculum.controllers import PDController, PDRole, baseline_for, teacher_for
 from pursuit_rl.curriculum.rewards import distance_potential
 from pursuit_rl.curriculum.task_conditioned import CourseFactory, OBSERVATION_DIM, load_experiment, validate_experiment
+from pursuit_rl.evaluation.pairing import match_episode_rows
 from pursuit_rl.learning.buffers import TensorRolloutBuffer
 from pursuit_rl.learning.ppo import AsymmetricPPO
 from pursuit_rl.training.task_conditioned import model_configuration, ppo_episode, train
 
 
 class PureContracts(unittest.TestCase):
+    def test_native_api_cleans_up_between_invocations(self):
+        prior_path = sys.path.copy()
+        prior_module = sys.modules.get("cooperative_curriculum")
+
+        with native_api() as first:
+            first_path = Path(first.__file__)
+            self.assertTrue(first_path.is_file())
+        self.assertFalse(first_path.exists())
+        self.assertEqual(sys.path, prior_path)
+        self.assertIs(sys.modules.get("cooperative_curriculum"), prior_module)
+
+        with native_api() as second:
+            self.assertIsNot(second, first)
+            self.assertTrue(Path(second.__file__).is_file())
+        self.assertEqual(sys.path, prior_path)
+        self.assertIs(sys.modules.get("cooperative_curriculum"), prior_module)
+
+    def test_episode_pairing_uses_unique_seed_and_slot(self):
+        first = {"seed": 11, "slot": 0, "success": True}
+        second = {"seed": 11, "slot": 1, "success": False}
+        self.assertEqual(match_episode_rows([first, second], [second, first]),
+                         [(first, first), (second, second)])
+        with self.assertRaisesRegex(ValueError, "unique episode identifiers"):
+            match_episode_rows([first, first], [first, second])
+        with self.assertRaisesRegex(ValueError, "unique episode identifiers"):
+            match_episode_rows([first], [second])
+
     def test_baseline_cannot_be_privileged(self):
         with self.assertRaisesRegex(ValueError, "restricted"):
             PDRole("baseline", "route_pd", privileged=True)

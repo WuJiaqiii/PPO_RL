@@ -7,19 +7,24 @@ import fcntl
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
-import json
 import math
 import random
 from statistics import mean, median
+import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import torch
 
-from run_task_conditioned_curriculum import code_identity, native_api, write_json
+from pursuit_rl.artifacts.course19 import ORIGINAL_CODE_HINT, code_identity
+from pursuit_rl.artifacts.io import file_sha256, read_json, write_json
 from pursuit_rl.curriculum.controllers import baseline_for
+from pursuit_rl.curriculum.native_runtime import native_api
 from pursuit_rl.curriculum.task_conditioned import (
     CourseFactory, OBSERVATION_DIM, SCHEMA, configuration_hash,
 )
+from pursuit_rl.evaluation.pairing import match_episode_rows
 from pursuit_rl.learning.ppo import AsymmetricPPO
 from pursuit_rl.training.task_conditioned import (
     DAggerReplay, collect_dagger, cpu_state, fit_imitation, initial_state_hash,
@@ -43,10 +48,6 @@ def lock(path):
         except BlockingIOError as error:
             raise RuntimeError(f"Another process is writing {path.parent}") from error
         yield
-
-
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def model_blob(path):
@@ -168,12 +169,9 @@ def combine(cells):
 
 
 def paired_changes(reference, candidate):
-    a = {(row["seed"], row["slot"]): row["success"] for row in reference}
-    b = {(row["seed"], row["slot"]): row["success"] for row in candidate}
-    if a.keys() != b.keys() or len(a) != len(reference) or len(b) != len(candidate):
-        raise ValueError("Evaluation compared different scenarios")
-    return {"gained": sum(not a[key] and b[key] for key in a),
-            "lost": sum(a[key] and not b[key] for key in a)}
+    pairs = match_episode_rows(reference, candidate)
+    return {"gained": sum(not before["success"] and after["success"] for before, after in pairs),
+            "lost": sum(before["success"] and not after["success"] for before, after in pairs)}
 
 
 def selected_courses(factory, args):
@@ -448,8 +446,10 @@ def main():
     launch = read_json(args.run_dir / "launch.json")
     source = launch["identity"]
     fingerprint = configuration_hash(launch["experiment"], launch["curriculum"])
-    if source["configuration_sha256"] != fingerprint or source["code"] != code_identity() or source["smoke"]:
-        raise ValueError("Use the original Course 19 program and a full-run checkpoint")
+    if source["configuration_sha256"] != fingerprint or source["smoke"]:
+        raise ValueError("Use an intact Course 19 full-run manifest")
+    if source["code"] != code_identity():
+        raise ValueError(f"Diagnostic code differs from source run provenance. {ORIGINAL_CODE_HINT}")
     accepted, accepted_hash = checkpoint_from_run(args.run_dir / "last_accepted.pt", source)
     states, hashes = {"last_accepted": accepted}, {"last_accepted": accepted_hash}
     if args.action != "fork":
@@ -463,7 +463,7 @@ def main():
     seeds = seeds_for(args, launch["experiment"])
     identity = {"action": args.action, "checkpoints": hashes, "smoke": args.smoke,
                 "device": args.device, "torch": str(torch.__version__), "seeds": list(seeds),
-                "configuration_sha256": fingerprint, "runner_sha256": sha256(Path(__file__).read_bytes()).hexdigest()}
+                "configuration_sha256": fingerprint, "runner_sha256": file_sha256(__file__)}
     with native_api() as api:
         factory = CourseFactory(api, launch["experiment"], launch["curriculum"], args.device)
         if args.action == "fork":

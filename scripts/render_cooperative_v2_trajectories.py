@@ -11,8 +11,11 @@ import numpy as np
 import torch
 import yaml
 
-from continue_cooperative_v2 import digest, read_json, write_json
 from run_cooperative_v2_tilt40 import PATCH, REPO, prepare_runner
+
+from pursuit_rl.artifacts.io import file_sha256 as digest
+from pursuit_rl.artifacts.io import read_json
+from pursuit_rl.artifacts.io import write_legacy_json as write_json
 
 
 DEFAULT_CONFIG = (
