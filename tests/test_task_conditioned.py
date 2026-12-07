@@ -22,7 +22,7 @@ from pursuit_rl.curriculum.task_conditioned import CourseFactory, OBSERVATION_DI
 from pursuit_rl.evaluation.pairing import match_episode_rows
 from pursuit_rl.learning.buffers import TensorRolloutBuffer
 from pursuit_rl.learning.ppo import AsymmetricPPO
-from pursuit_rl.training.task_conditioned import model_configuration, ppo_episode, train
+from pursuit_rl.training.task_conditioned import evaluate_method, model_configuration, ppo_episode, train
 
 
 class PureContracts(unittest.TestCase):
@@ -216,14 +216,34 @@ class SimulatorIntegration(unittest.TestCase):
             self.assertEqual(a["progress"]["scenario_counter"], b["progress"]["scenario_counter"])
             self.assertTrue(all(torch.equal(a["model"][k], b["model"][k]) for k in a["model"]))
 
+    def test_follow_scoring_before_warmup_uses_the_simulation_device(self):
+        task = self.factory().make(1, 2, 5351101, holdout=True)
+        self.assertEqual(task.course.name, "line_sustained_calm")
+        action = torch.zeros(2, 3)
+        for _ in range(8):
+            task.step(action)
+        self.assertFalse(task.native.errors_by_tick)
+        # A CPU simulator with a non-CPU default catches implicit allocation
+        # even on machines without an NVIDIA GPU.
+        with torch.device("meta"):
+            rows = task.cases()
+        self.assertEqual([row["path_error_p95_m"] for row in rows], [1000.0, 1000.0])
+        self.assertFalse(any(row["success"] for row in rows))
+
     @unittest.skipUnless(torch.cuda.is_available(), "CUDA hardware unavailable")
     def test_cuda_simulation_observation_and_ppo(self):
-        task = self.factory(device="cuda").make(23, 2, 91_600_000)
+        factory = self.factory(device="cuda")
+        task = factory.make(23, 2, 91_600_000)
         task.native.steps = 8
         self.assertEqual(task.native.vehicle.pos.device.type, "cuda")
         model = AsymmetricPPO(OBSERVATION_DIM, OBSERVATION_DIM, model_configuration(self.config), device="cuda")
         result = ppo_episode(model, task, 4)
         self.assertEqual(result["transitions"], 16)
+
+        scored = evaluate_method(factory, model, 1, 5351101, 2, "student", smoke_steps=8)
+        self.assertFalse(scored["complete_episodes"])
+        self.assertEqual(scored["summary"]["median_path_error_p95_m"], 1000.0)
+        self.assertEqual(scored["summary"]["successes"], 0)
 
 
 if __name__ == "__main__":

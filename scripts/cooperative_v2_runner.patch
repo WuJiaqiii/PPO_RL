@@ -465,3 +465,14 @@
      torch.set_num_threads(1)
      c = Curriculum(args)
      if args.smoke:
+--- a/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_environment.py
++++ b/runs/cooperative_curriculum_runner_20261201/bundle/cooperative_environment.py
+@@ -385,7 +385,7 @@
+         errors = (
+             torch.stack(self.errors_by_tick)
+             if self.errors_by_tick
+-            else torch.full((1, self.n), float("nan"))
++            else self.pos.new_full((1, self.n), float("nan"))
+         )
+         p95 = errors.nanquantile(0.95, dim=0).nan_to_num(nan=1000.0)
+         measured = max(1, self.steps - self.warmup)

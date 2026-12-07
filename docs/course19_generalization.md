@@ -33,7 +33,7 @@ CUDA_VISIBLE_DEVICES=0 nohup bash run.sh generalize \
 
 正式默认依次使用 71、171、271 三个分流种子。它们共用同一个源存档，衡量分流更新的随机性。多卡并行时，为每个进程传入单独的 `--training-seeds`、`CUDA_VISIBLE_DEVICES` 和输出目录。使用原命令和原输出目录可继续运行，程序复用已完成的训练轮和评估单元。
 
-`--experiment` 可指定一份实验配置。默认配置位于 [19_generalization_v1.yaml](../configs/task_conditioned/19_generalization_v1.yaml)。更换配置、设备类型、PyTorch 版本或种子列表时使用新的输出目录。冒烟输出中的回合被缩短，只用于检查执行与产物。
+`--experiment` 可指定一份实验配置。默认配置位于 [19_generalization_v1.yaml](../configs/task_conditioned/19_generalization_v1.yaml)。更换配置、设备类型、PyTorch 版本或种子列表时使用新的输出目录。冒烟输出中的回合被缩短，只用于检查执行与产物。若旧版 CUDA 冒烟在预热前的评分阶段报过设备不一致，拉取修复后将输出设为新目录（如 `runs/course19_generalization_smoke_cuda_fixed`），继续使用原来的源存档。旧冒烟目录写入的清单记录了当时的代码指纹。
 
 ## 读结果
 

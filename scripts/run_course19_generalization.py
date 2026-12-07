@@ -32,8 +32,12 @@ from pursuit_rl.training.task_conditioned import (
 )
 
 DEFAULT = ROOT / "configs/task_conditioned/19_generalization_v1.yaml"
-# Canonical digest of the Course 19 source map verified at LEGACY_REVISION.
-LEGACY_SOURCE_MAP = "cc919990641c582f26a16abb19e65783129d26b66a9182d28688e283c58de2e3"
+# Source maps verified at those commits. These weights can initialize a new
+# study across the cleanup and the device-only scoring fix.
+PRIOR_SOURCE_MAPS = {
+    "cc919990641c582f26a16abb19e65783129d26b66a9182d28688e283c58de2e3": LEGACY_REVISION,
+    "9e730422be7b01742c8ee0d571f0b240a9a92221d5421c3a1d3609cb8649de75": "5e352b8a72c3366c41cf58350c8eb3034de3c65e",
+}
 ARMS = ("ppo_calm", "ppo_diverse", "ppo_rehearsal")
 SCENARIO_OFFSET = 70_000_000
 
@@ -50,8 +54,9 @@ def read_source(path, current_code):
     if identity["smoke"] or identity["configuration_sha256"] != fingerprint:
         raise ValueError("Expected an intact, full Course 19 source run")
     source_code = identity["code"]
-    if source_code != current_code and canonical_digest(source_code) != LEGACY_SOURCE_MAP:
-        raise ValueError(f"Use a current Course 19 run or one with the source map of {LEGACY_REVISION}")
+    if source_code != current_code and canonical_digest(source_code) not in PRIOR_SOURCE_MAPS:
+        revisions = ", ".join(PRIOR_SOURCE_MAPS.values())
+        raise ValueError(f"Use a current Course 19 run or one with the source map of {revisions}")
     payload = (path / "last_accepted.pt").read_bytes()
     saved = torch.load(BytesIO(payload), map_location="cpu", weights_only=True)
     if (saved.get("schema") != SCHEMA or saved["identity"] != identity
