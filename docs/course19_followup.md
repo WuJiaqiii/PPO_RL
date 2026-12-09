@@ -23,10 +23,30 @@ CUDA_VISIBLE_DEVICES=0 bash run.sh followup "${common[@]}" \
 
 CUDA_VISIBLE_DEVICES=0 nohup bash run.sh followup "${common[@]}" \
   --out runs/course19_followup_71 \
-  > course19_followup_71.log 2>&1 &
+  >/dev/null 2>&1 &
 ```
 
 默认依次执行三个阶段。`--stage handoff`、`--stage alignment` 或 `--stage trim` 可单独运行阶段，使用相同参数和输出目录可复用完成的权重和逐场景评估。尚未写出权重的训练臂会重新运行。若希望配平扫描包括 PPO 候选，先完成 `handoff`。各阶段的完成标志是其目录中的 `comparison.json`。冒烟只测短流程，正式筛查使用原始时长。
+
+## 查看进度与评估报告
+
+日志在每次正式运行的输出目录中追加写入。后台启动时可丢弃外层输出，训练和诊断的输出仍由运行程序写入对应目录的 `run.log`。
+
+```bash
+out=runs/course19_followup_71
+bash run.sh followup-status "$out"
+bash run.sh followup-status "$out" --watch
+tail -f "$out/run.log"
+```
+
+| 文件 | 如何使用 |
+| --- | --- |
+| `run.log` | 完整日志和失败追踪，续跑会追加时间标记 |
+| `progress.json` | 当前阶段、训练轮或评估课程、种子、方法，以及已完成、剩余和复用单元 |
+| `report.html` | 可直接在浏览器打开或复制到本地的评估页面。运行中定期刷新，展示已评估课程的成功率、样本数、尾部 P95 和可用的配对成败 |
+| 各阶段的 `comparison.json` | 完整汇总。适用于后续分析、复查和独立评估 |
+
+总进度按工作单元计算。一次训练块、一次标签采集或拟合和一个评估单元各记一项，实际耗时因阶段而异。一个评估单元对应一种方法、一个课程和一个场景种子。部分评估的成功率按已完成回合计算，页面同时列出种子覆盖。使用此前版本的实验目录续跑时，已完成的权重和评估能复用，计数会在读取缓存后更新。
 
 默认每个 PPO 训练臂跑一轮，每个训练块 32 个环境。筛查每关 2 个新场景种子、每种子 16 回合。将 `--training-seed` 换为 171 或 271 并更换输出目录，可从对应的上批 DAgger 权重复跑。此分流种子与评估场景种子分开记录。
 

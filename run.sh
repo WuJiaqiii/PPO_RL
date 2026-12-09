@@ -4,6 +4,7 @@ set -euo pipefail
 usage() {
   printf 'Usage: %s generalize SOURCE_RUN OUTPUT [cuda|cuda:N|cpu] [options]\n' "$0"
   printf '       %s followup --source-run DIR --prior DIR --out DIR [options]\n' "$0"
+  printf '       %s followup-status DIR [--watch]\n' "$0"
   printf '       %s SOURCE_RUN OUTPUT [cuda|cuda:N|cpu]\n' "$0"
   printf 'Generalization options: --smoke, --training-seeds 71 171 271, --experiment FILE\n'
 }
@@ -14,6 +15,11 @@ if [[ "${1:-}" == "--help" ]]; then
 fi
 python=${PYTHON:-python}
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+if [[ "${1:-}" == "followup-status" ]]; then
+  shift
+  exec "$python" -u "$repo/scripts/course19_followup_reporting.py" "$@"
+fi
 
 if [[ "${1:-}" == "followup" ]]; then
   shift

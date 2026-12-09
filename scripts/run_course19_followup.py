@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 from statistics import mean
 import sys
+import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -24,6 +25,7 @@ from pursuit_rl.learning.ppo import AsymmetricPPO
 from pursuit_rl.training.task_conditioned import (
     DAggerReplay, cpu_state, fit_imitation, initial_state_hash, ppo_episode, summarize_rows,
 )
+from course19_followup_reporting import Progress, capture_log
 from run_course19_diagnostics import add_trim, lock
 from run_course19_generalization import canonical_digest, make_model, read_source
 
@@ -32,6 +34,7 @@ ARMS = ("keep_adam", "reset_adam", "reset_adam_low_lr")
 TEACHERS = ("route_pd", "aligned_route_pd")
 STAGES = ("handoff", "alignment", "trim")
 POSITION_TOLERANCE_M = 1.0
+PRE_REPORTING_RUNNER = "bdcca1ec4449e3f0b03d62a1861f6d89544128aeb234ee01f1d325af0d89c5cb"
 
 
 class TracedPPO(AsymmetricPPO):
@@ -160,8 +163,8 @@ def evaluate(factory, index, seed, count, model, method, aligned, trim, smoke):
     return {"original": original, "initial": initial, "rows": rows}
 
 
-def evaluate_endpoint(out, names, factory, courses, settings, smoke, checkpoint=None,
-                      method="student", aligned=False, trim=False):
+def evaluate_endpoint(out, names, factory, courses, settings, smoke, progress, stage,
+                      checkpoint=None, method="student", aligned=False, trim=False):
     model = make_model(checkpoint, factory.device) if checkpoint is not None else None
     digest = sha256()
     if checkpoint is not None:
@@ -178,7 +181,9 @@ def evaluate_endpoint(out, names, factory, courses, settings, smoke, checkpoint=
         results[name] = []
         for seed in settings["scenario_seeds"]:
             path = out / name / f"{seed}.json"
-            if path.exists():
+            progress.begin(stage, "eval", f"{name} · {out.name} · 场景种子 {seed}")
+            reused = path.exists()
+            if reused:
                 result = read_json(path)
                 if result["endpoint"] != signature:
                     raise ValueError(f"Cached evaluation belongs to a different endpoint: {path}")
@@ -188,6 +193,7 @@ def evaluate_endpoint(out, names, factory, courses, settings, smoke, checkpoint=
                 result["endpoint"] = signature
                 write_json(path, result)
             results[name].append(result)
+            progress.evaluate_cell(stage, name, out.name, seed, result["rows"], reused)
     print(f"EVAL {out.name}: {len(results)} courses", flush=True)
     return results
 
@@ -227,13 +233,16 @@ def comparison(endpoints, names, factory, courses, contrasts):
     return report
 
 
-def handoff(weights, factory, courses, warm, plan, settings, train_seed, smoke, assess, frozen):
+def handoff(weights, factory, courses, warm, plan, settings, train_seed, smoke, assess, frozen, progress):
     results = {"dagger": assess("dagger", warm)}
     traces = {}
     for arm in ARMS:
         path = weights / f"{arm}.pt"
         if frozen or path.exists():
             saved, _ = load_weights(path)
+            if not frozen:
+                progress.begin("handoff", "ppo", f"复用 {arm} 的训练权重")
+                progress.complete("handoff", "ppo", len(saved["trace"]), reused=True)
         else:
             cfg = dict(warm["model_config"])
             if arm == "reset_adam_low_lr":
@@ -249,6 +258,7 @@ def handoff(weights, factory, courses, warm, plan, settings, train_seed, smoke, 
             trace = []
             for round_index in range(settings["eval_and_train_rounds"]):
                 for offset, name in enumerate(plan["train"]):
+                    progress.begin("handoff", "ppo", f"{arm} · 第 {round_index + 1} 轮 · {name}")
                     seed = train_seed + round_index * len(plan["train"]) + offset
                     torch.manual_seed(seed)
                     task = factory.make(courses[name], settings["training_envs"], seed)
@@ -257,6 +267,7 @@ def handoff(weights, factory, courses, warm, plan, settings, train_seed, smoke, 
                                            smoke_steps=8 if smoke else None)
                     trace.append(dict(training, course=name, round=round_index + 1,
                                       segments=model.segments[first_segment:]))
+                    progress.complete("handoff", "ppo")
                 if round_index == 0:
                     first_round = snapshot(model)
                 print(f"{arm} round {round_index + 1} complete", flush=True)
@@ -275,11 +286,12 @@ def handoff(weights, factory, courses, warm, plan, settings, train_seed, smoke, 
 
 
 @torch.no_grad()
-def common_labels(factory, courses, names, warm, settings, train_seed, smoke):
+def common_labels(factory, courses, names, warm, settings, train_seed, smoke, progress):
     student = make_model(warm, factory.device)
     cfg = factory.experiment["training"]
     bank = {}
     for i, name in enumerate(names):
+        progress.begin("alignment", "labels", f"采集配对标签 · {name}")
         torch.manual_seed(train_seed + i)
         index = courses[name]
         task = factory.make(index, settings["training_envs"], train_seed + i)
@@ -301,15 +313,19 @@ def common_labels(factory, courses, names, warm, settings, train_seed, smoke):
         selected = torch.randperm(len(values[0]), device=factory.device)[:count]
         bank[index] = [value[selected].cpu() for value in values]
         print(f"Paired alignment labels {name}: {count}", flush=True)
+        progress.complete("alignment", "labels")
     return bank
 
 
-def alignment(weights, factory, courses, warm, plan, settings, train_seed, smoke, assess, frozen):
+def alignment(weights, factory, courses, warm, plan, settings, train_seed, smoke, assess, frozen, progress):
     path = weights / "paired_labels.pt"
     if frozen or path.exists():
         bank, _ = load_weights(path)
+        if not frozen:
+            progress.begin("alignment", "labels", "复用配对标签")
+            progress.complete("alignment", "labels", len(bank), reused=True)
     else:
-        bank = common_labels(factory, courses, plan["train"], warm, settings, train_seed, smoke)
+        bank = common_labels(factory, courses, plan["train"], warm, settings, train_seed, smoke, progress)
         save_weights(path, bank)
     cfg = factory.experiment["training"]
     results = {"dagger": assess("dagger", warm), "route_pd": assess("route_pd", method="route_pd"),
@@ -321,7 +337,11 @@ def alignment(weights, factory, courses, warm, plan, settings, train_seed, smoke
             path = weights / f"{arm}.pt"
             if frozen or path.exists():
                 state, _ = load_weights(path)
+                if not frozen:
+                    progress.begin("alignment", "fit", f"复用 {arm} 的拟合权重")
+                    progress.complete("alignment", "fit", reused=True)
             else:
+                progress.begin("alignment", "fit", f"监督拟合 · {arm}")
                 torch.manual_seed(train_seed)
                 # Use fresh optimizer state to isolate teacher/observation inputs.
                 model = AsymmetricPPO(OBSERVATION_DIM, OBSERVATION_DIM, warm["model_config"],
@@ -334,6 +354,7 @@ def alignment(weights, factory, courses, warm, plan, settings, train_seed, smoke
                                     settings["imitation_updates"])
                 state = dict(snapshot(model), fit=fit)
                 save_weights(path, state)
+                progress.complete("alignment", "fit")
             fits[arm] = state["fit"]
             results[arm] = assess(arm, state, aligned=bool(obs))
     contrasts = [
@@ -364,6 +385,102 @@ def trim_study(handoff_weights, warm, source, assess):
     return methods, contrasts, {}
 
 
+
+def workload(stages, weights, plan, settings, factory, courses, frozen):
+    seeds = len(settings["scenario_seeds"])
+    rounds = settings["eval_and_train_rounds"]
+    result = {}
+    for stage in stages:
+        names = plan[stage]["evaluate"]
+        if stage == "handoff":
+            phases = 2 if rounds == 1 else 3
+            steps = {"ppo": 0 if frozen else len(ARMS) * rounds * len(plan[stage]["train"]),
+                     "eval": seeds * len(names) * (1 + phases * len(ARMS))}
+        elif stage == "alignment":
+            delayed = sum(factory.courses[courses[name]].level.get("sensor_delay", "none") != "none"
+                          for name in names)
+            steps = {"labels": 0 if frozen else len(plan[stage]["train"]),
+                     "fit": 0 if frozen else 2 * len(TEACHERS),
+                     "eval": seeds * (len(names) * (2 + 2 * len(TEACHERS)) + delayed)}
+        else:
+            candidates = (len(ARMS) if "handoff" in stages else
+                          sum((weights / "handoff" / f"{arm}.pt").exists() for arm in ARMS))
+            steps = {"eval": seeds * len(names) * 2 * (3 + candidates)}
+        result[stage] = dict(steps, report=1)
+    return result
+
+
+def matches_identity(previous, identity):
+    # The predecessor used identical training/evaluation code with no reporting hooks.
+    return previous == identity or previous == dict(identity, runner=PRE_REPORTING_RUNNER)
+
+
+def execute(args):
+    torch.set_num_threads(1)
+    code = code_identity()
+    launch, source, source_digest = read_source(args.source_run, code)
+    prior, warm, warm_digest = load_prior(args.prior, args.training_seed, source_digest, code)
+    plan = yaml.safe_load(args.experiment.read_text())
+    identity = {"code": code, "source": source_digest, "dagger": warm_digest,
+                "protocol": canonical_digest(plan), "preset": args.preset,
+                "training_seed": args.training_seed, "smoke": args.smoke, "device": args.device,
+                "torch": str(torch.__version__), "runner": file_sha256(__file__),
+                "helpers": {name: file_sha256(Path(__file__).with_name(name)) for name in
+                            ("run_course19_generalization.py", "run_course19_diagnostics.py")}}
+    stages = STAGES if args.stage == "all" else (args.stage,)
+    if args.frozen_from:
+        pilot = read_json(args.frozen_from / "manifest.json")
+        if not matches_identity(pilot, dict(identity, preset="pilot")):
+            raise ValueError("The frozen pilot must match these inputs, code and smoke mode")
+        if plan["presets"]["pilot"]["eval_and_train_rounds"] != plan["presets"]["confirmation"]["eval_and_train_rounds"]:
+            raise ValueError("Confirmation must use the same training rounds as the frozen pilot")
+        for stage in stages:
+            if stage != "trim" and not (args.frozen_from / stage / "comparison.json").is_file():
+                raise ValueError(f"The frozen pilot lacks a complete {stage} report")
+    weights = args.frozen_from or args.out
+    manifest = args.out / "manifest.json"
+    if manifest.exists() and not matches_identity(read_json(manifest), identity):
+        raise ValueError("The output directory has a different experiment identity")
+    with native_api() as api:
+        factory = CourseFactory(api, launch["experiment"], launch["curriculum"], args.device)
+        courses, settings = validate(args, plan, factory, prior)
+        write_json(manifest, identity)
+        totals = workload(stages, weights, plan, settings, factory, courses, bool(args.frozen_from))
+        progress = Progress(args.out, totals, {stage: plan[stage]["evaluate"] for stage in stages}, settings, identity)
+        train_seed = 130_000_000 + args.training_seed * 1000
+        try:
+            for stage in stages:
+                out = args.out / stage
+                names = plan[stage]["evaluate"]
+
+                def assess(label, model=None, method="student", aligned=False, trim=False):
+                    return evaluate_endpoint(out / "evaluation" / label, names, factory, courses,
+                                             settings, args.smoke, progress, stage, model, method, aligned, trim)
+
+                if stage == "handoff":
+                    result = handoff(weights / stage, factory, courses, warm, plan[stage], settings, train_seed,
+                                     args.smoke, assess, frozen=bool(args.frozen_from), progress=progress)
+                elif stage == "alignment":
+                    result = alignment(weights / stage, factory, courses, warm, plan[stage], settings, train_seed + 500,
+                                        args.smoke, assess, frozen=bool(args.frozen_from), progress=progress)
+                else:
+                    result = trim_study(weights / "handoff", warm, source, assess)
+                endpoints, pairs, training = result
+                progress.begin(stage, "report", "生成阶段汇总")
+                metrics = comparison(endpoints, names, factory, courses, pairs)
+                write_json(out / "comparison.json", {"identity": identity, "training": training, "courses": metrics})
+                progress.stage_report(stage, metrics)
+                print(f"COMPLETE {stage} {out / 'comparison.json'}", flush=True)
+            progress.close("completed")
+            print(f"全部所选阶段完成 · {args.out / 'report.html'}", flush=True)
+        except KeyboardInterrupt:
+            progress.close("interrupted")
+            raise
+        except Exception as error:
+            progress.close("failed", f"{type(error).__name__}: {error}")
+            raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-run", type=Path, required=True)
@@ -387,56 +504,17 @@ def main():
     for path in filter(None, (args.source_run, args.prior, args.frozen_from)):
         if path.resolve() in (args.out.resolve(), *args.out.resolve().parents):
             parser.error("Use a new output directory outside both input runs")
-    torch.set_num_threads(1)
-    code = code_identity()
-    launch, source, source_digest = read_source(args.source_run, code)
-    prior, warm, warm_digest = load_prior(args.prior, args.training_seed, source_digest, code)
-    plan = yaml.safe_load(args.experiment.read_text())
-    identity = {"code": code, "source": source_digest, "dagger": warm_digest,
-                "protocol": canonical_digest(plan), "preset": args.preset,
-                "training_seed": args.training_seed, "smoke": args.smoke, "device": args.device,
-                "torch": str(torch.__version__), "runner": file_sha256(__file__),
-                "helpers": {name: file_sha256(Path(__file__).with_name(name)) for name in
-                            ("run_course19_generalization.py", "run_course19_diagnostics.py")}}
-    stages = STAGES if args.stage == "all" else (args.stage,)
-    if args.frozen_from:
-        pilot = read_json(args.frozen_from / "manifest.json")
-        expected = dict(identity, preset="pilot")
-        if pilot != expected:
-            raise ValueError("The frozen pilot must match these inputs, code and smoke mode")
-        if plan["presets"]["pilot"]["eval_and_train_rounds"] != plan["presets"]["confirmation"]["eval_and_train_rounds"]:
-            raise ValueError("Confirmation must use the same training rounds as the frozen pilot")
-        for stage in stages:
-            if stage != "trim" and not (args.frozen_from / stage / "comparison.json").is_file():
-                raise ValueError(f"The frozen pilot lacks a complete {stage} report")
-    weights = args.frozen_from or args.out
-    manifest = args.out / "manifest.json"
-    with lock(args.out / ".followup.lock"), native_api() as api:
-        if manifest.exists() and read_json(manifest) != identity:
-            raise ValueError("The output directory has a different experiment identity")
-        write_json(manifest, identity)
-        factory = CourseFactory(api, launch["experiment"], launch["curriculum"], args.device)
-        courses, settings = validate(args, plan, factory, prior)
-        train_seed = 130_000_000 + args.training_seed * 1000
-        for stage in stages:
-            out = args.out / stage
-            names = plan[stage]["evaluate"]
-            def assess(label, model=None, method="student", aligned=False, trim=False):
-                return evaluate_endpoint(out / "evaluation" / label, names, factory, courses,
-                                         settings, args.smoke, model, method, aligned, trim)
-            if stage == "handoff":
-                result = handoff(weights / stage, factory, courses, warm, plan[stage], settings, train_seed,
-                                 args.smoke, assess, frozen=bool(args.frozen_from))
-            elif stage == "alignment":
-                result = alignment(weights / stage, factory, courses, warm, plan[stage], settings, train_seed + 500,
-                                    args.smoke, assess, frozen=bool(args.frozen_from))
-            else:
-                result = trim_study(weights / "handoff", warm, source, assess)
-            endpoints, pairs, training = result
-            write_json(out / "comparison.json", {"identity": identity, "training": training,
-                         "courses": comparison(endpoints, names, factory, courses, pairs)})
-            print(f"COMPLETE {stage} {out / 'comparison.json'}", flush=True)
+    with lock(args.out / ".followup.lock"), capture_log(args.out):
+        try:
+            execute(args)
+        except KeyboardInterrupt:
+            print("运行已中断", file=sys.stderr)
+            return 130
+        except Exception:
+            traceback.print_exc()
+            return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
