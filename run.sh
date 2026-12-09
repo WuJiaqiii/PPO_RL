@@ -5,6 +5,7 @@ usage() {
   printf 'Usage: %s generalize SOURCE_RUN OUTPUT [cuda|cuda:N|cpu] [options]\n' "$0"
   printf '       %s followup --source-run DIR --prior DIR --out DIR [options]\n' "$0"
   printf '       %s visual-framing {train|evaluate|detections} [options]\n' "$0"
+  printf '       %s joint-framing {flight|evaluate|replay} [options]\n' "$0"
   printf '       %s followup-status DIR [--watch]\n' "$0"
   printf '       %s SOURCE_RUN OUTPUT [cuda|cuda:N|cpu]\n' "$0"
   printf 'Generalization options: --smoke, --training-seeds 71 171 271, --experiment FILE\n'
@@ -16,6 +17,11 @@ if [[ "${1:-}" == "--help" ]]; then
 fi
 python=${PYTHON:-python}
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+if [[ "${1:-}" == "joint-framing" ]]; then
+  shift
+  exec "$python" -u "$repo/scripts/run_joint_framing.py" "$@"
+fi
 
 if [[ "${1:-}" == "visual-framing" ]]; then
   shift

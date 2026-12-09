@@ -54,3 +54,5 @@ CUDA_VISIBLE_DEVICES=0 bash run.sh "$run" runs/course19_clean_diagnostics cuda
 ## 单目视觉取景
 
 固定位置的仿真台架支持课程晋级、图像居中 PD、对称与非对称 PPO 和离线检测校验。[视觉课程与运行说明](docs/visual_framing.md)
+
+联合仿真新增预设航线 Actor、独立相机取景对照和实拍检测离线回放。[联合实验说明](docs/joint_framing.md)

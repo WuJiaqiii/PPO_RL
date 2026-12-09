@@ -1,0 +1,32 @@
+visual_config: visual_framing.yaml
+navigation:
+  dt: 0.05
+  steps: 120
+  velocity_scale: 0.6
+  response_s: 0.2
+  tolerance: 0.17
+  teacher: {kp: 2.1, kd: 0.15, mix: 0.5}
+training:
+  envs: 24
+  rounds_per_course: 8
+  segment_steps: 60
+  imitation_updates: 14
+  imitation_lr: 0.001
+  imitation_batch_size: 256
+  gamma: 0.98
+  lam: 0.95
+evaluation:
+  validation_seeds: [7101, 7102]
+  holdout_seeds: [7191, 7192, 7193, 7194]
+  episodes_per_seed: 16
+camera_evaluation:
+  edge_margin: 0.10
+  min_visible: 0.85
+  min_inner: 0.75
+  max_loss_s: 0.5
+  replay_max_gap_s: 0.15
+  mount_disturbance_deg: 5.0
+courses:
+  - {id: hover, route: hold, span: 0.0, marker_course: static_pan_tilt, min_in_band: 0.65, pass_rate: 0.75}
+  - {id: preset_line, route: line, span: 1.0, marker_course: marker_linear, min_in_band: 0.65, pass_rate: 0.70}
+  - {id: preset_curve, route: curve, span: 1.0, marker_course: marker_unseen_noisy, min_in_band: 0.60, pass_rate: 0.65}
