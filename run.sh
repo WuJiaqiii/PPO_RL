@@ -3,6 +3,7 @@ set -euo pipefail
 
 usage() {
   printf 'Usage: %s generalize SOURCE_RUN OUTPUT [cuda|cuda:N|cpu] [options]\n' "$0"
+  printf '       %s reference-envelope {train|evaluate} [options]\n' "$0"
   printf '       %s followup --source-run DIR --prior DIR --out DIR [options]\n' "$0"
   printf '       %s visual-framing {train|evaluate|detections} [options]\n' "$0"
   printf '       %s joint-framing {flight|evaluate|replay} [options]\n' "$0"
@@ -21,6 +22,11 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 if [[ "${1:-}" == "joint-framing" ]]; then
   shift
   exec "$python" -u "$repo/scripts/run_joint_framing.py" "$@"
+fi
+
+if [[ "${1:-}" == "reference-envelope" ]]; then
+  shift
+  exec "$python" -u "$repo/scripts/run_reference_envelope.py" "$@"
 fi
 
 if [[ "${1:-}" == "visual-framing" ]]; then
