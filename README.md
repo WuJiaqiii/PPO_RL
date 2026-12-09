@@ -50,3 +50,15 @@ CUDA_VISIBLE_DEVICES=0 bash run.sh "$run" runs/course19_clean_diagnostics cuda
 | 查看 59/65 关配置、教师与评估角色、奖励及独立评估 | [Course 19 课程设计与运行指南](docs/task_conditioned_curriculum.md) |
 | 查看冻结宽面板、配平和训练分流，或者只运行其中一项 | [Course 19 诊断指南](docs/course19_wide_diagnostics.md) |
 | 找旧实验命令、旧存档的处理方法，以及 V2 回放、PN、Rescue 和精度课程入口 | [历史版本与存档指南](docs/legacy_experiments.md) |
+
+## 视觉交会（CTBR）
+
+固定/运动目标交会的新入口：Actor 只看单目检测特征和延迟自身状态，Critic 看真实目标等特权状态，动作直接是四通道 CTBR；飞行器仍是 1 kHz 归档动力学。课程为原固定交会 6 关 + 运动交会 6 关。
+
+```bash
+python scripts/run_visual_rendezvous.py validate \
+  --experiment configs/visual_rendezvous/20_visual_ctbr_12.yaml
+python scripts/run_visual_rendezvous.py smoke --device cpu --out runs/vr_smoke
+```
+
+训练/评估说明见[视觉交会指南](docs/visual_rendezvous.md)。该入口使用检测器特征，不是图像端到端 RL；目标尺寸视为已知，初始偏航对准目标。

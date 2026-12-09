@@ -1,0 +1,48 @@
+# Visual detection-only rendezvous on the archived 1 kHz flight plant.
+# Actor: delayed own state + monocular detector features only.
+# Critic: privileged true target / wind / actuator state.
+# Action: four normalized CTBR channels (thrust, body rates).
+extends: ../task_conditioned/19_dagger_ppo_65.yaml
+description: >
+  Fixed and moving target rendezvous using monocular detection features for the
+  actor, a privileged asymmetric critic, direct CTBR actions, and the original
+  1 kHz flight dynamics and safety envelope.
+
+course_filter: [fixed_rendezvous, moving_rendezvous]
+
+visual:
+  camera: {width: 640, height: 480, fx: 420.0, fy: 420.0, cx: 320.0, cy: 240.0}
+  history: 3
+  target_size_m: 2.0
+  noise_px: 1.0
+  dropout: 0.02
+
+teacher:
+  visual: true          # DAgger labels come from the image-space PD baseline
+  privileged: false
+
+baselines:
+  methods: [visual_pd, goal_pd]
+
+rewards:
+  common:
+    ctbr_change_scale: 0.1
+
+model:
+  hidden_actor: [128, 128]
+  hidden_critic: [128, 128]
+  log_std_init: -3.5065578973
+  log_std_min: -4.6051701860
+  actor_lr: 0.00003
+  critic_lr: 0.0003
+  batch_size: 2048
+  epochs: 3
+  clip: 0.15
+  target_kl: 0.01
+  ent_coef: 0.0
+  max_grad_norm: 0.5
+
+training:
+  parallel_envs: 128
+  retention_envs: 64
+  rollout_steps: 512

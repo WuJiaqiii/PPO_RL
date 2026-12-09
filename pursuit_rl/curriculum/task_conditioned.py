@@ -58,6 +58,27 @@ def configuration_hash(experiment, curriculum):
 def validate_experiment(experiment, curriculum):
     if experiment.get("schema") != SCHEMA or curriculum.get("schema") != "cooperative-flight-curriculum-v1":
         raise ValueError("Unsupported experiment/curriculum schema")
+    course_filter = experiment.get("course_filter", [])
+    if not isinstance(course_filter, list) or set(course_filter) - set(TASK_FAMILIES):
+        raise ValueError("course_filter must be a list of known tasks")
+    visual = experiment.get("visual")
+    if visual is not None:
+        if not isinstance(visual, dict):
+            raise ValueError("visual must be a mapping")
+        camera = visual.get("camera")
+        if not isinstance(camera, dict) or not {"width", "height", "fx", "fy", "cx", "cy"} <= set(camera):
+            raise ValueError("visual.camera must define width/height/fx/fy/cx/cy")
+        if not (isinstance(camera["width"], int) and camera["width"] > 0
+                and isinstance(camera["height"], int) and camera["height"] > 0
+                and all(type(camera[k]) in (int, float) and math.isfinite(camera[k]) for k in ("fx", "fy", "cx", "cy"))
+                and camera["fx"] > 0 and camera["fy"] > 0):
+            raise ValueError("Invalid visual camera intrinsics")
+        if type(visual.get("history", 3)) is not int or visual.get("history", 3) < 1:
+            raise ValueError("visual.history must be a positive integer")
+        if not (type(visual.get("target_size_m")) in (int, float) and math.isfinite(visual["target_size_m"]) and visual["target_size_m"] > 0):
+            raise ValueError("visual.target_size_m must be finite and positive")
+        if not (0 <= float(visual.get("noise_px", 0.0)) < math.inf and 0 <= float(visual.get("dropout", 0.0)) <= 1):
+            raise ValueError("Invalid visual detector noise/dropout")
     if set(experiment["rewards"]) != {"common", *FAMILIES}:
         raise ValueError("Exactly three reward families and common costs are required")
     def check_finite(value):
@@ -81,7 +102,9 @@ def validate_experiment(experiment, curriculum):
         raise ValueError("Teachers must respect the declared task objective")
     if not isinstance(experiment["teacher"]["privileged"], bool):
         raise ValueError("Teacher privilege must be explicit")
-    if set(experiment["baselines"]["methods"]) - {"route_pd", "aligned_route_pd", "goal_pd"}:
+    if "visual" in experiment["teacher"] and not isinstance(experiment["teacher"]["visual"], bool):
+        raise ValueError("teacher.visual must be boolean")
+    if set(experiment["baselines"]["methods"]) - {"route_pd", "aligned_route_pd", "goal_pd", "visual_pd"}:
         raise ValueError("Unknown or privileged evaluation baseline")
     if len(experiment["baselines"]["methods"]) != len(set(experiment["baselines"]["methods"])):
         raise ValueError("Duplicate evaluation baseline")
@@ -145,6 +168,7 @@ class CourseFactory:
     def __init__(self, native_api, experiment, curriculum, device="cpu"):
         validate_experiment(experiment, curriculum)
         self.api, self.experiment, self.plan = native_api, experiment, curriculum
+        self.visual = bool(experiment.get("visual"))
         self.device = torch.device(device)
         self.cfg = native_api.fixed.load_config()
         self.profile = merge(DEFAULTS, experiment["physical_profile"])
@@ -171,6 +195,13 @@ class CourseFactory:
             self.courses.append(Course(len(self.courses), addition["id"], addition["task"], stage, source.level, addition["initial_separation_m"]))
         if len({course.name for course in self.courses}) != len(self.courses):
             raise ValueError("Duplicate course identifiers")
+        filter_tasks = set(experiment.get("course_filter", []))
+        if filter_tasks:
+            self.courses = [course for course in self.courses if course.task in filter_tasks]
+            for index, course in enumerate(self.courses):
+                course.index = index
+        if not self.courses:
+            raise ValueError("course_filter selected no courses")
 
     def make(self, index, count, seed, holdout=False):
         course = self.courses[index]
@@ -184,6 +215,10 @@ class CourseFactory:
         if course.initial_separation_m:
             self._separate(native, course.initial_separation_m, seed)
         move_native(native, self.device, seed)
+        if self.visual:
+            from pursuit_rl.curriculum.visual_rendezvous import VisualTaskBatch, attach_ctbr
+            attach_ctbr(native)
+            return VisualTaskBatch(native, course, self.experiment, seed)
         return TaskBatch(native, course, self.experiment)
 
     def _separate(self, env, bounds, seed):

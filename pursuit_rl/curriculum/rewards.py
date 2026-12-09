@@ -19,8 +19,11 @@ def task_potential(error, family, settings):
 
 
 class RewardState:
-    def __init__(self, task, configuration):
+    def __init__(self, task, configuration, action_mode="velocity"):
+        if action_mode not in ("velocity", "ctbr"):
+            raise ValueError("Unknown reward action mode")
         self.task = task
+        self.action_mode = action_mode
         self.common = configuration["common"]
         self.settings = configuration[task.family]
         self.gamma = math.exp(-task.native.dt / self.settings["discount_time_s"])
@@ -77,11 +80,21 @@ class RewardState:
         next_potential = torch.where(done, 0, next_potential)
         parts["potential"] = cfg["potential_weight"] * (self.gamma * next_potential - self.previous_potential)
         self.previous_potential = next_potential
-        delta_velocity = (action - old_action) * env.scale
-        command_acceleration = delta_velocity / dt
-        parts["smoothness"] = -dt * common["smoothness_weight"] * (
-            command_acceleration.norm(dim=1) / common["command_acceleration_scale_mps2"]
-        ).square().clamp(max=common["smoothness_clip"])
+        if self.action_mode == "ctbr":
+            # Normalized four-channel CTBR command change.  The physical
+            # acceleration implied by a thrust/rate step is plant dependent;
+            # this keeps the cost dimensionless and comparable across CTBR axes.
+            change = (action - old_action).square().mean(dim=1)
+            scale = common.get("ctbr_change_scale", 0.1)
+            parts["smoothness"] = -dt * common["smoothness_weight"] * (
+                change / scale
+            ).square().clamp(max=common["smoothness_clip"])
+        else:
+            delta_velocity = (action - old_action) * env.scale
+            command_acceleration = delta_velocity / dt
+            parts["smoothness"] = -dt * common["smoothness_weight"] * (
+                command_acceleration.norm(dim=1) / common["command_acceleration_scale_mps2"]
+            ).square().clamp(max=common["smoothness_clip"])
         speed = env.vehicle.vel.norm(dim=1)
         soft_speed = common["soft_speed_fraction"] * task.maximum_speed
         parts["speed_risk"] = -dt * common["speed_risk_weight"] * (
