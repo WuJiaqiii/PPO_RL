@@ -1,0 +1,233 @@
+visual_config: visual_framing.yaml
+scene:
+  horizontal_side_m: 3000.0
+  altitude_m:
+  - 30.0
+  - 130.0
+  step_s: 0.2
+  horizontal_speed_mps: 2.0
+  vertical_speed_mps: 0.7
+  response_s: 0.4
+  spawn_jitter_m:
+  - 0.6
+  - 0.6
+  - 0.3
+  horizontal_tolerance_m: 1.0
+  vertical_tolerance_m: 0.55
+  teacher:
+    kp: 0.85
+    kd: 0.12
+    mix: 0.55
+training:
+  envs: 16
+  rounds_per_course: 6
+  segment_steps: 100
+  imitation_updates: 18
+  imitation_lr: 0.001
+  imitation_batch_size: 128
+  gamma: 0.98
+  lam: 0.95
+evaluation:
+  validation_seeds:
+  - 2011
+  - 2012
+  holdout_seeds:
+  - 2911
+  - 2912
+  - 2913
+  - 2914
+  episodes_per_seed: 8
+optics:
+  edge_margin: 0.1
+  min_visible: 0.85
+  min_inner: 0.75
+  max_loss_s: 0.5
+  mount_disturbance_deg: 3.0
+courses:
+- id: center_hover
+  duration_s: 8
+  waypoints_m:
+  - - 0
+    - 0
+    - 80
+  - - 0
+    - 0
+    - 80
+  min_in_band: 0.75
+  pass_rate: 0.8
+  marker_course: static_pan_tilt
+- id: east_line
+  duration_s: 16
+  waypoints_m:
+  - - 1100
+    - 50
+    - 65
+  - - 1110
+    - 50
+    - 65
+  min_in_band: 0.7
+  pass_rate: 0.75
+  marker_course: marker_linear
+- id: west_altitude_change
+  duration_s: 20
+  waypoints_m:
+  - - -980
+    - 45
+    - 40
+  - - -980
+    - 45
+    - 45
+  min_in_band: 0.7
+  pass_rate: 0.7
+  marker_course: marker_variable
+- id: curved_waypoints
+  duration_s: 54
+  waypoints_m:
+  - - -100
+    - 1000
+    - 85
+  - - -87
+    - 1004
+    - 87
+  - - -78
+    - 1015
+    - 90
+  - - -66
+    - 1019
+    - 92
+  min_in_band: 0.65
+  pass_rate: 0.65
+  marker_course: marker_curve
+- min_in_band: 0.7
+  pass_rate: 0.7
+  marker_course: marker_curve
+  id: altitude_reversals
+  duration_s: 80
+  waypoints_m:
+  - - 100
+    - 300
+    - 65
+  - - 110
+    - 305
+    - 70
+  - - 120
+    - 300
+    - 64
+  - - 130
+    - 305
+    - 69
+- min_in_band: 0.7
+  pass_rate: 0.7
+  marker_course: marker_curve
+  id: long_three_axis
+  duration_s: 144
+  waypoints_m:
+  - - -980
+    - 1050
+    - 83
+  - - -960
+    - 1064
+    - 89
+  - - -934
+    - 1068
+    - 94
+  - - -910
+    - 1080
+    - 89
+  - - -886
+    - 1087
+    - 93
+holdout:
+- id: altitude_regression
+  duration_s: 20
+  waypoints_m:
+  - - -980
+    - 45
+    - 40
+  - - -980
+    - 45
+    - 45
+  min_in_band: 0.7
+  pass_rate: 0.7
+  marker_course: marker_variable
+- id: edge_lower_hold
+  duration_s: 10
+  waypoints_m:
+  - - 1498
+    - -1498
+    - 31.2
+  - - 1498
+    - -1498
+    - 31.2
+  min_in_band: 0.75
+  marker_course: static_pan_tilt
+- id: edge_upper_hold
+  duration_s: 10
+  waypoints_m:
+  - - -1498
+    - 1498
+    - 128.8
+  - - -1498
+    - 1498
+    - 128.8
+  min_in_band: 0.75
+  marker_course: static_pan_tilt
+- id: long_mixed_reference
+  duration_s: 80
+  waypoints_m:
+  - - -1270
+    - -680
+    - 103
+  - - -1257
+    - -671
+    - 106
+  - - -1245
+    - -660
+    - 111
+  - - -1232
+    - -650
+    - 113
+  - - -1215
+    - -646
+    - 114
+  min_in_band: 0.65
+  marker_course: marker_unseen_noisy
+- min_in_band: 0.7
+  pass_rate: 0.7
+  marker_course: marker_curve
+  id: upper_boundary_route
+  duration_s: 96
+  waypoints_m:
+  - - 1405
+    - 1484
+    - 122
+  - - 1432
+    - 1488
+    - 126
+  - - 1456
+    - 1492
+    - 128
+  - - 1485
+    - 1496
+    - 125
+- min_in_band: 0.7
+  pass_rate: 0.7
+  marker_course: marker_unseen_noisy
+  id: unseen_long_three_axis
+  duration_s: 160
+  waypoints_m:
+  - - -1310
+    - -850
+    - 52
+  - - -1290
+    - -865
+    - 59
+  - - -1262
+    - -847
+    - 55
+  - - -1232
+    - -866
+    - 62
+  - - -1200
+    - -853
+    - 57
