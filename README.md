@@ -50,3 +50,7 @@ CUDA_VISIBLE_DEVICES=0 bash run.sh "$run" runs/course19_clean_diagnostics cuda
 | 查看 59/65 关配置、教师与评估角色、奖励及独立评估 | [Course 19 课程设计与运行指南](docs/task_conditioned_curriculum.md) |
 | 查看冻结宽面板、配平和训练分流，或者只运行其中一项 | [Course 19 诊断指南](docs/course19_wide_diagnostics.md) |
 | 找旧实验命令、旧存档的处理方法，以及 V2 回放、PN、Rescue 和精度课程入口 | [历史版本与存档指南](docs/legacy_experiments.md) |
+
+## 单目视觉取景
+
+固定位置的仿真台架支持课程晋级、图像居中 PD、对称与非对称 PPO 和离线检测校验。[视觉课程与运行说明](docs/visual_framing.md)

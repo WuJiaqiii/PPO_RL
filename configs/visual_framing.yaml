@@ -1,0 +1,39 @@
+camera: {width: 640, height: 480, fx: 420.0, fy: 420.0, cx: 320.0, cy: 240.0}
+scene: {steps: 120, dt: 0.05, center_deg: 3.0, max_rate_deg_s: 35.0, limit_deg: 35.0, response_s: 0.16}
+teacher: {kp: 3.4, kd: 0.18, mix: 0.5}
+training:
+  history: 3
+  envs: 24
+  rounds_per_course: 8
+  segment_steps: 60
+  imitation_updates: 12
+  imitation_batch_size: 256
+  imitation_lr: 0.001
+  gamma: 0.98
+  lam: 0.95
+model:
+  hidden_actor: [64, 64]
+  hidden_critic: [64, 64]
+  actor_lr: 0.0003
+  critic_lr: 0.001
+  log_std_init: -1.7
+  log_std_min: -3.5
+  batch_size: 256
+  epochs: 3
+  target_kl: 0.02
+  clip: 0.2
+  ent_coef: 0.002
+  max_grad_norm: 0.5
+evaluation:
+  validation_seeds: [1011, 1012]
+  holdout_seeds: [9021, 9022, 9023, 9024]
+  episodes_per_seed: 16
+courses:
+  - {id: static_pan, legacy: line_short_calm, motion: static, axes: 1, offset_deg: 12, amplitude_deg: 0, noise_px: 0, dropout: 0, min_centered: 0.65, min_visible: 0.9, pass_rate: 0.75}
+  - {id: static_pan_tilt, legacy: line_short_calm, motion: static, axes: 2, offset_deg: 12, amplitude_deg: 0, noise_px: 0, dropout: 0, min_centered: 0.65, min_visible: 0.9, pass_rate: 0.75}
+  - {id: marker_linear, legacy: moving_reference_straight, motion: straight, axes: 2, offset_deg: 7, amplitude_deg: 8, noise_px: 0, dropout: 0, min_centered: 0.60, min_visible: 0.9, pass_rate: 0.65}
+  - {id: marker_variable, legacy: moving_reference_variable, motion: variable, axes: 2, offset_deg: 7, amplitude_deg: 8, noise_px: 0, dropout: 0, min_centered: 0.55, min_visible: 0.9, pass_rate: 0.55}
+  - {id: marker_curve, legacy: moving_reference_curve, motion: curve, axes: 2, offset_deg: 6, amplitude_deg: 5, noise_px: 0, dropout: 0, min_centered: 0.50, min_visible: 0.85, pass_rate: 0.50}
+holdout:
+  - {id: marker_unseen, legacy: unseen_calm, motion: unseen, axes: 2, offset_deg: 7, amplitude_deg: 6, noise_px: 0, dropout: 0, min_centered: 0.50, min_visible: 0.85}
+  - {id: marker_unseen_noisy, legacy: unseen_calm, motion: unseen, axes: 2, offset_deg: 7, amplitude_deg: 6, noise_px: 1.2, dropout: 0.06, min_centered: 0.50, min_visible: 0.80}
