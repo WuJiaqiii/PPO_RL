@@ -1,0 +1,28 @@
+presets:
+  pilot:
+    scenario_seeds: [5362101, 5362102]
+    episodes_per_seed: 16
+    training_envs: 32
+    eval_and_train_rounds: 1
+    imitation_updates: 128
+  confirmation:
+    scenario_seeds: [5362201, 5362202, 5362203, 5362204]
+    episodes_per_seed: 32
+    training_envs: 32
+    eval_and_train_rounds: 1
+    imitation_updates: 128
+
+handoff:
+  # Order is fixed across the three arms. Every block is a full native episode.
+  train: [speed_straight_20, speed_straight_30, speed_straight_20_delay, speed_straight_275]
+  evaluate: [speed_straight_125, speed_straight_15, speed_straight_20, speed_straight_275,
+             speed_straight_30, speed_straight_20_delay, speed_straight_20_joint]
+  reduced_actor_lr: 0.00001
+
+alignment:
+  train: [speed_straight_20, speed_straight_20_delay, moving_reference_curve_delay, endurance_joint_20]
+  evaluate: [speed_straight_20, speed_straight_20_delay, speed_straight_20_joint,
+             moving_reference_curve_joint, endurance_random_25, endurance_random_peak30]
+
+trim:
+  evaluate: [speed_straight_275, speed_straight_30]

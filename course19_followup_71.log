@@ -1,0 +1,13 @@
+nohup: 忽略输入
+EVAL dagger: 7 courses
+keep_adam round 1 complete
+EVAL keep_adam_first_update: 7 courses
+EVAL keep_adam_round_1: 7 courses
+reset_adam round 1 complete
+EVAL reset_adam_first_update: 7 courses
+EVAL reset_adam_round_1: 7 courses
+reset_adam_low_lr round 1 complete
+EVAL reset_adam_low_lr_first_update: 7 courses
+EVAL reset_adam_low_lr_round_1: 7 courses
+COMPLETE handoff runs/course19_followup_71/handoff/comparison.json
+Paired alignment labels speed_straight_20: 8000
