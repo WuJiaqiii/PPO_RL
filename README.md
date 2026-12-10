@@ -63,7 +63,7 @@ python scripts/run_visual_rendezvous.py smoke --device cpu --out runs/vr_smoke
 
 训练/评估说明见[视觉交会指南](docs/visual_rendezvous.md)。该入口使用检测器特征，不是图像端到端 RL；目标尺寸视为已知，初始偏航对准目标。
 
-v2 修正版使用 16 关平滑课程、先 BC 后 PPO、Critic 预训练、失败惩罚 cap、奖励缩放和观测归一化。教师/BC 多批次实验配置与启动命令见[视觉交会实验批次](docs/visual_rendezvous_experiments.md)。
+v2 修正版使用 16 关平滑课程、先 BC 后 PPO、Critic 预训练、失败惩罚 cap、奖励缩放和观测归一化。教师/BC 多批次实验配置与启动命令见[视觉交会实验批次](docs/visual_rendezvous_experiments.md)；当前优先入口是 `29_visual_bcppo_8x1024_16.yaml`（visual BC→PPO）和 `30_goal_dagger_only_16.yaml`（goal DAgger-only）。
 
 ```bash
 python scripts/run_visual_rendezvous.py validate \

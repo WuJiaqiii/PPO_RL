@@ -1,0 +1,4 @@
+extends: 24_visual_bc_only_16.yaml
+description: Visual_pd BC-only control with observation normalisation disabled.
+visual:
+  normalize_observations: false

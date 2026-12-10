@@ -1,0 +1,6 @@
+extends: 22_goal_teacher_16.yaml
+description: Goal_pd teacher with 8x1024 BC and PPO fine-tuning even when the BC target is not reached.
+training:
+  bc_require_target: false
+  bc_pretrain_rounds: 8
+  bc_pretrain_updates: 1024

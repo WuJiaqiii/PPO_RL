@@ -1,0 +1,9 @@
+extends: 22_goal_teacher_16.yaml
+description: Goal_pd teacher with 8x1024 BC followed by student-state DAgger rounds and no PPO.
+training:
+  mode: dagger_only
+  bc_require_target: false
+  bc_pretrain_rounds: 8
+  bc_pretrain_updates: 1024
+  critic_pretrain_episodes: 0
+  critic_pretrain_updates: 0

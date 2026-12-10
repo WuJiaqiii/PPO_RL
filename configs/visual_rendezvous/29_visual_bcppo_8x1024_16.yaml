@@ -1,0 +1,6 @@
+extends: 21_visual_ctbr_16.yaml
+description: Visual_pd teacher with the stronger 8x1024 BC pretrain, hard BC gate, then PPO fine-tuning.
+training:
+  bc_pretrain_rounds: 8
+  bc_pretrain_updates: 1024
+  bc_require_target: true
