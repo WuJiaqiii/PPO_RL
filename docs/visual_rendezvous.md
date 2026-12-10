@@ -90,6 +90,52 @@ CUDA_VISIBLE_DEVICES=0 python -u scripts/run_visual_rendezvous.py evaluate \
 - `comparison.json` 包含逐课程、逐任务、配对胜负和 `missing`；逐回合 JSON 在 `rounds/<course>/<seed>.json`。
 - `student` 使用确定性 Actor 均值；`visual_pd`/`goal_pd` 为确定性控制器。
 
+## v2 训练修正（16 关，2026-12）
+
+原 `20_visual_ctbr_12.yaml` 保留为失败基线。新的推荐入口是：
+
+- 配置：[`configs/visual_rendezvous/21_visual_ctbr_16.yaml`](../configs/visual_rendezvous/21_visual_ctbr_16.yaml)
+- 课程：[`configs/visual_rendezvous/curriculum_vr16.yaml`](../configs/visual_rendezvous/curriculum_vr16.yaml)
+
+课程由 12 关扩展为 16 关：
+
+- 固定目标 8 关：在原 near/medium/far 之间增加 `near_medium`（80–140 m / 60 s）和 `medium_far`（180–280 m / 110 s）；
+- 运动目标 8 关：在原 2–3、10、20、30 m/s 之间增加 5 m/s 和 15 m/s 直线目标。
+
+训练流程变化：
+
+1. **每关先 BC，再 PPO**：每关先跑最多 3 轮纯教师 DAgger/BC，达到 `bc_target_success` 后提前结束 BC；然后进入常规 DAgger+PPO。
+2. **DAgger 教师下限**：`beta = max(0.15, 0.85^round)`，不再衰减到 0。
+3. **BC 辅助损失**：PPO actor loss 中加入 `bc_aux_weight=0.1` 的教师动作 MSE，样本来自 DAgger replay。
+4. **Critic 预训练**：每关先用 `visual_pd` 教师 rollout 的 Monte-Carlo return 预训练 Critic（16 回合 / 200 updates）。
+5. **失败惩罚 cap**：`failure_remaining_cap_s=20`，最坏失败从数百降到约 -40。
+6. **奖励缩放**：`reward_scale=0.1`，成功 3、失败约 -4 量级。
+7. **观测归一化**：`visual.normalize_observations=true`，对 Actor 速度/角速率/欧拉角和 Critic 特权状态做固定物理尺度归一化。
+8. **PPO 更新强度与探索**：`actor_lr=1e-5`、`epochs=2`、`rollout_steps=1024`、`ent_coef=0.002`。
+
+运行方式（必须使用新的输出目录）：
+
+```bash
+python scripts/run_visual_rendezvous.py validate \
+  --experiment configs/visual_rendezvous/21_visual_ctbr_16.yaml
+
+python scripts/run_visual_rendezvous.py smoke \
+  --experiment configs/visual_rendezvous/21_visual_ctbr_16.yaml \
+  --device cpu --out runs/vr_v2_smoke
+
+CUDA_VISIBLE_DEVICES=0 python -u scripts/run_visual_rendezvous.py train \
+  --experiment configs/visual_rendezvous/21_visual_ctbr_16.yaml \
+  --seed 71 --device cuda --out runs/visual_rendezvous_v2/seed_71
+
+CUDA_VISIBLE_DEVICES=0 python -u scripts/run_visual_rendezvous.py evaluate \
+  --experiment configs/visual_rendezvous/21_visual_ctbr_16.yaml \
+  --checkpoint runs/visual_rendezvous_v2/seed_71/last_accepted.pt \
+  --split holdout --device cuda \
+  --out runs/visual_rendezvous_v2/seed_71/evaluation
+```
+
+本次没有修改旧课保留策略（`retention_envs`、rollback、KL anchor 等），先验证 BC/PPO/奖励/归一化/课程修正是否有效；旧课问题留待下一轮。
+
 ## 限制
 
 - 这是**检测特征交会**，不是图像端到端 RL；没有 CNN，也没有闭环真实检测器。

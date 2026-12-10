@@ -104,12 +104,20 @@ class AsymmetricPPO(nn.Module):
         with torch.no_grad():
             return self.critic(critic_obs).squeeze(-1)
 
-    def update(self, buffer):
+    def update(self, buffer, bc_data=None, bc_weight=0.0):
         if self.actor_optimizer is None or self.critic_optimizer is None:
             raise RuntimeError(
                 "PPO updates require a model with initialized optimizers"
             )
         c = self.config
+        bc_weight = float(bc_weight)
+        bc_obs = bc_target = None
+        if bc_data is not None and bc_weight > 0:
+            bc_obs, bc_target = bc_data
+            bc_obs = torch.as_tensor(bc_obs, device=self.device)
+            bc_target = torch.as_tensor(bc_target, device=self.device)
+            if bc_obs.numel() == 0 or bc_target.numel() == 0:
+                bc_obs = bc_target = None
         options = getattr(buffer, "diagnostic_options", {})
         diagnose = options.get("enabled", False)
         guard = diagnose and options.get("fail_on_nonfinite", True)
@@ -185,6 +193,7 @@ class AsymmetricPPO(nn.Module):
             "actor_grad_norm_max": 0.0,
             "critic_grad_norm_max": 0.0,
             "critic_loss_max": 0.0,
+            "bc_loss": 0.0,
         }
         self.last_update_diagnostics["partial_metrics"] = stats
         stop = False
@@ -221,6 +230,15 @@ class AsymmetricPPO(nn.Module):
                     )
                 self.actor_optimizer.zero_grad(set_to_none=True)
                 actor_loss = pg_loss - c["ent_coef"] * ent
+                if bc_obs is not None:
+                    bc_ids = torch.randint(
+                        0, len(bc_obs), (min(c["batch_size"], len(bc_obs)),),
+                        device=self.device,
+                    )
+                    bc_pred = torch.tanh(self.actor(bc_obs[bc_ids]))
+                    bc_loss = F.mse_loss(bc_pred, bc_target[bc_ids])
+                    actor_loss = actor_loss + bc_weight * bc_loss
+                    stats["bc_loss"] += float(bc_loss.detach().item())
                 if guard and not bool(torch.isfinite(actor_loss).item()):
                     raise FloatingPointError("Nonfinite actor loss")
                 if not stop:
@@ -273,6 +291,7 @@ class AsymmetricPPO(nn.Module):
             "actor_total_loss",
             "actor_grad_norm",
             "critic_grad_norm",
+            "bc_loss",
         ):
             stats[k] /= max(stats["updates"], 1)
         stats["early_stop"] = bool(stop)

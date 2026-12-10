@@ -1,0 +1,130 @@
+extends: 20_visual_ctbr_12.yaml
+description: Smoothed 16-course visual rendezvous with BC-first, critic pretraining,
+  reward/value stabilisation, observation normalisation and PPO BC regularisation.
+course_filter:
+- fixed_rendezvous
+- moving_rendezvous
+visual:
+  camera:
+    width: 640
+    height: 480
+    fx: 420.0
+    fy: 420.0
+    cx: 320.0
+    cy: 240.0
+  history: 3
+  target_size_m: 2.0
+  noise_px: 1.0
+  dropout: 0.02
+  normalize_observations: true
+teacher:
+  visual: true
+  privileged: false
+baselines:
+  methods:
+  - visual_pd
+  - goal_pd
+rewards:
+  common:
+    ctbr_change_scale: 0.1
+    failure_penalty: 20.0
+    failure_remaining_cost_per_s: 1.0
+    failure_remaining_cap_s: 20.0
+    reward_scale: 0.1
+model:
+  hidden_actor:
+  - 128
+  - 128
+  hidden_critic:
+  - 128
+  - 128
+  log_std_init: -3.5065578973
+  log_std_min: -4.605170186
+  actor_lr: 1.0e-05
+  critic_lr: 0.0003
+  batch_size: 2048
+  epochs: 2
+  clip: 0.15
+  target_kl: 0.01
+  ent_coef: 0.002
+  max_grad_norm: 0.5
+training:
+  parallel_envs: 128
+  retention_envs: 64
+  rollout_steps: 1024
+  max_rounds_per_level: 24
+  check_every_rounds: 2
+  label_stride: 4
+  max_labels_per_rollout: 20000
+  replay_capacity_per_course: 12000
+  current_replay_fraction: 0.5
+  teacher_mix_decay: 0.85
+  teacher_mix_min: 0.15
+  imitation_updates: 512
+  minimum_imitation_updates: 128
+  imitation_update_decay: 0.9
+  imitation_batch_size: 2048
+  imitation_lr: 0.00016
+  mode: dagger_ppo
+  bc_pretrain_rounds: 3
+  bc_pretrain_updates: 512
+  bc_target_success: 0.5
+  bc_aux_weight: 0.1
+  bc_aux_batch_size: 512
+  critic_pretrain_episodes: 16
+  critic_pretrain_updates: 200
+  critic_pretrain_batch_size: 256
+curriculum: configs/visual_rendezvous/curriculum_vr16.yaml
+additional_courses:
+- id: capture_straight_low
+  task: moving_rendezvous
+  reference_level: moving_reference_straight
+  initial_separation_m:
+  - 30
+  - 60
+- id: capture_variable_low
+  task: moving_rendezvous
+  reference_level: moving_reference_variable
+  initial_separation_m:
+  - 40
+  - 80
+- id: capture_curve_joint_low
+  task: moving_rendezvous
+  reference_level: moving_reference_curve_joint
+  initial_separation_m:
+  - 40
+  - 80
+- id: capture_straight_05
+  task: moving_rendezvous
+  reference_level: speed_straight_05
+  initial_separation_m:
+  - 50
+  - 100
+  horizon_s: 60
+- id: capture_straight_10
+  task: moving_rendezvous
+  reference_level: speed_straight_10
+  initial_separation_m:
+  - 80
+  - 150
+  horizon_s: 60
+- id: capture_straight_15
+  task: moving_rendezvous
+  reference_level: speed_straight_15
+  initial_separation_m:
+  - 100
+  - 180
+  horizon_s: 60
+- id: capture_joint_20
+  task: moving_rendezvous
+  reference_level: speed_straight_20_joint
+  initial_separation_m:
+  - 120
+  - 200
+  horizon_s: 60
+- id: capture_random_peak30
+  task: moving_rendezvous
+  reference_level: endurance_random_peak30
+  initial_separation_m:
+  - 120
+  - 240

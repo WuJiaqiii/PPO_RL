@@ -62,3 +62,10 @@ python scripts/run_visual_rendezvous.py smoke --device cpu --out runs/vr_smoke
 ```
 
 训练/评估说明见[视觉交会指南](docs/visual_rendezvous.md)。该入口使用检测器特征，不是图像端到端 RL；目标尺寸视为已知，初始偏航对准目标。
+
+v2 修正版使用 16 关平滑课程、先 BC 后 PPO、Critic 预训练、失败惩罚 cap、奖励缩放和观测归一化：
+
+```bash
+python scripts/run_visual_rendezvous.py validate \
+  --experiment configs/visual_rendezvous/21_visual_ctbr_16.yaml
+```

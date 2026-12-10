@@ -106,11 +106,20 @@ class RewardState:
             (tilt - soft_tilt).clamp_min(0) / (env.profile["tilt_limit_deg"] - soft_tilt)
         ).square().clamp(max=1)
         # Fixed-horizon tasks must not gain by terminating early to avoid the
-        # remaining error costs. Charge a conservative remaining-time cost.
-        failure_cost = common["failure_penalty"] + common["failure_remaining_cost_per_s"] * (env.steps - env.clock) * dt
+        # remaining error costs. Charge a conservative remaining-time cost, but
+        # cap the remaining horizon so one early failure cannot dominate the
+        # value target for long-horizon courses. The cap is optional so the
+        # original reward remains unchanged for older configs.
+        remaining_s = env.vehicle.pos.new_full(
+            (env.vehicle.pos.shape[0],), float((env.steps - env.clock) * dt)
+        )
+        cap = common.get("failure_remaining_cap_s")
+        if cap is not None:
+            remaining_s = remaining_s.clamp(max=float(cap))
+        failure_cost = common["failure_penalty"] + common["failure_remaining_cost_per_s"] * remaining_s
         parts["terminal"] -= failure_cost * failed
         parts = {key: torch.where(live, value, 0) for key, value in parts.items()}
-        reward = sum(parts.values())
+        reward = sum(parts.values()) * common.get("reward_scale", 1.0)
         if not torch.isfinite(reward).all():
             raise FloatingPointError("Nonfinite task reward")
         return reward, parts

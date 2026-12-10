@@ -140,6 +140,9 @@ class VisualTaskBatch:
         self.noise_px = float(cfg.get("noise_px", 0.0))
         self.dropout = float(cfg.get("dropout", 0.0))
         self.maximum_speed = float(experiment["safety"]["max_speed_mps"])
+        self.normalize_observations = bool(
+            cfg.get("normalize_observations", False)
+        )
         self.generator = torch.Generator(device=native.vehicle.pos.device).manual_seed(
             int(seed) + 99173
         )
@@ -246,6 +249,11 @@ class VisualTaskBatch:
         body_velocity = world_to_body(velocity, rotation)
         euler = _euler(rotation)
         thrust = (self.native.vehicle.thrust / self.native.plant.cfg["physics"]["hover_thrust"])[:, None]
+        rate = self.native.vehicle.rate
+        if self.normalize_observations:
+            body_velocity = body_velocity / 45.0
+            rate = rate / 1.2
+            euler = euler / math.pi
         remaining = self.native.vehicle.pos.new_full(
             (self.n, 1), (self.native.steps - self.native.clock) * self.dt / 300.0
         )
@@ -261,7 +269,7 @@ class VisualTaskBatch:
         result = torch.cat(
             (
                 body_velocity,
-                self.native.vehicle.rate,
+                rate,
                 thrust,
                 euler,
                 self.history.flatten(1),
@@ -288,25 +296,43 @@ class VisualTaskBatch:
         tau_rate = self.native.vehicle.tau_rate[:, None]
         tau_thrust = self.native.vehicle.tau_thrust[:, None]
         mass = self.native.vehicle.mass_ratio[:, None]
+        position = self.native.vehicle.pos
+        target_relative = target - position
+        rate = self.native.vehicle.rate
+        _, observed_velocity = observed_state(self.native)
+        thrust = (
+            self.native.vehicle.thrust
+            / self.native.plant.cfg["physics"]["hover_thrust"]
+        )[:, None]
+        if self.normalize_observations:
+            target_relative = target_relative / 360.0
+            target_velocity = target_velocity / 45.0
+            position = position / 1500.0
+            velocity = velocity / 45.0
+            rate = rate / 1.2
+            wind = wind / 10.0
+            drag = drag / 0.02
+            tau_rate = tau_rate / 0.2
+            tau_thrust = tau_thrust / 0.2
+            observed_velocity = observed_velocity / 45.0
         remaining = self.native.vehicle.pos.new_full(
             (self.n, 1), (self.native.steps - self.native.clock) * self.dt / 300.0
         )
         radius = self.native.vehicle.pos.new_full(
             (self.n, 1), self.capture_radius / 10.0
         )
-        _, observed_velocity = observed_state(self.native)
         size = self.native.vehicle.pos.new_full(
             (self.n, 1), self.target_size_m / 2.0
         )
         result = torch.cat(
             (
-                target - self.native.vehicle.pos,
+                target_relative,
                 target_velocity,
-                self.native.vehicle.pos,
+                position,
                 velocity,
                 rotation,
-                self.native.vehicle.rate,
-                (self.native.vehicle.thrust / self.native.plant.cfg["physics"]["hover_thrust"])[:, None],
+                rate,
+                thrust,
                 wind,
                 drag,
                 tau_rate,

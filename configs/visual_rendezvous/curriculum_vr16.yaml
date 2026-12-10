@@ -1,0 +1,987 @@
+schema: cooperative-flight-curriculum-v1
+simulation:
+  coordinates: NED
+  horizontal_side_m: 3000
+  planned_route_edge_margin_m: 50
+  flight_altitude_m:
+  - 30
+  - 130
+  policy_step_s: 0.02
+  physics_step_s: 0.001
+  terminate_on_boundary_exit: true
+  controller_tilt_limit_deg: 40.0
+initial_policy:
+  path: runs/route_delay_robustness_20261130/full/retained_policy.pt
+  sha256: 726bfb3ff31e2387a52b66eb56e0a09409aa3d8f825300bf1aa2f52f95d21792
+  archived_observation_dim: 25
+task_defaults:
+  cooperative_following:
+    guidance_source: timestamped_cooperative_route_packets
+    packet_delivery: latest_delivered_sample_with_monotonic_source_timestamp
+    reference_access: delivered_waypoints_only
+    route_completion: scheduled_horizon
+    nominal_spacing_m: 10.0
+    spacing_band_m:
+    - 8.0
+    - 12.0
+    minimum_spacing_stop_m: 5.0
+    planned_minimum_spacing_m: 8.7
+    warmup_s: 3.0
+  fixed_rendezvous:
+    aircraft_in_scene: controlled_aircraft_only
+    guidance_source: independent_fixed_virtual_waypoint
+    waypoint_available_at: reset
+    success_radius_m: 1.0
+    success_trigger: first_entry
+    reference_cruise_speed_mps:
+    - 3.2
+    - 4.0
+  time_indexed_route_tracking:
+    aircraft_in_scene: controlled_aircraft_only
+    guidance_source: preplanned_own_time_indexed_reference
+    reference_available_at: reset
+    route_completion: scheduled_horizon
+    starting_altitude_m:
+    - 65
+    - 95
+    require_reference_within_flight_envelope: true
+    warmup_s: 3.0
+wind_model:
+  kind: smooth_time_varying_air_velocity
+  node_interval_s:
+  - 2.0
+  - 5.0
+  vertical_wind_mps: 0.0
+  profiles:
+    calm:
+      speed_mps:
+      - 0.0
+      - 0.0
+      max_direction_change_deg: 0
+    light:
+      speed_mps:
+      - 0.0
+      - 2.0
+      max_direction_change_deg: 30
+    moderate:
+      speed_mps:
+      - 1.0
+      - 4.0
+      max_direction_change_deg: 45
+    elevated:
+      speed_mps:
+      - 2.0
+      - 6.0
+      max_direction_change_deg: 60
+    strong:
+      speed_mps:
+      - 3.0
+      - 8.0
+      max_direction_change_deg: 75
+sensor_delay_model:
+  applies_to: own_position_and_velocity
+  sampling: fixed_within_episode
+  profiles_ms:
+    none:
+    - 0
+    light:
+    - 40
+    - 60
+    - 80
+    moderate:
+    - 80
+    - 100
+    - 120
+    elevated:
+    - 120
+    - 140
+    - 160
+    speed_light:
+    - 20
+    - 40
+    randomized_endurance:
+    - 20
+    - 40
+    - 60
+    - 80
+    - 100
+    - 120
+    - 140
+    - 160
+episode_scoring:
+  short_spacing:
+    minimum_continuous_time_in_band_s: 2.0
+    require_no_safety_stop: true
+  sustained_spacing:
+    min_fraction_in_spacing_band: 0.9
+    maximum_path_error_p95_m: 0.95
+    require_no_safety_stop: true
+  fixed_waypoint_entry:
+    require_first_entry_before_deadline: true
+    require_no_safety_stop: true
+  scheduled_reference_tracking:
+    position_error_tolerance_m: 1.0
+    min_fraction_within_tolerance: 0.9
+    evaluate_after_warmup: true
+    require_no_safety_stop: true
+training:
+  strategy: random_initialized_teacher_supervised_training
+  action_context: true
+  comparison_baselines:
+  - frozen_archived_policy
+  - pd_reference
+  training_seeds:
+  - 71
+  - 171
+  - 271
+  same_scenario_seeds_across_baselines: true
+  rollout_episodes_per_round: 80
+  imitation_updates_per_round: 1150
+  actor_learning_rate: 0.00016
+  checkpoint_interval_rounds: 6
+  max_rounds_per_level: 24
+  levels_per_chain: 59
+  replay:
+    current_level_fraction: 0.5
+    completed_levels_fraction: 0.3
+    archived_tasks_fraction: 0.2
+    fractions_apply_to: sampled_rollouts_and_subsampled_labels
+    archived_tasks:
+    - basic
+    - route_gust
+    - spacing_legacy_gust
+    - wind_extreme
+    when_no_completed_levels: redistribute_to_archived_tasks
+    archived_label_source: pd_teacher
+evaluation:
+  development:
+    seeds:
+    - 309101
+    - 309102
+    episodes_per_seed_per_level: 32
+    minimum_successes_per_level: 58
+    consecutive_passing_checks: 2
+    max_boundary_exits: 0
+    max_spacing_safety_stops: 0
+    max_extra_old_course_failures_per_64_episodes: 2
+    max_old_course_median_episode_p95_increase_m: 0.04
+    on_failed_check: rollback_to_last_accepted_checkpoint
+    on_unpassed_level: retain_checkpoint_and_stop_advancement
+  independent_holdout:
+    seeds:
+    - 309201
+    - 309202
+    - 309203
+    - 309204
+    episodes_per_seed_per_level: 32
+    evaluation_only: true
+    lock_candidate_before_evaluation: true
+    compare_paired_scenarios_against_frozen_baselines: true
+    include_archived_tasks: true
+    acceptance:
+      minimum_successes_per_level: 116
+      max_boundary_exits: 0
+      max_spacing_safety_stops: 0
+      max_extra_old_course_failures_per_128_episodes: 4
+      max_old_course_median_episode_p95_increase_m: 0.04
+      on_failure: retain_frozen_archived_policy
+    report_following:
+    - successes
+    - fraction_in_spacing_band
+    - spacing_recovery_time_after_speed_change_s
+    - median_episode_path_error_p95_m
+    - worst_decile_mean_episode_path_error_p95_m
+    - spacing_safety_stop_count
+    - boundary_exit_count
+    report_rendezvous:
+    - successes_by_distance_band
+    - arrival_time_for_successful_episodes_s
+    - time_with_timeouts_included_s
+    - terminal_speed_mps
+    - boundary_exit_count
+    report_time_indexed_route_tracking:
+    - successes
+    - fraction_within_position_tolerance
+    - median_episode_path_error_p95_m
+    - worst_decile_mean_episode_path_error_p95_m
+    - boundary_exit_count
+stages:
+- id: steady_line
+  name: 匀速直线
+  task: cooperative_following
+  horizon_s: 26
+  route:
+    pattern: straight_level
+    cruise_speed_mps:
+    - 1.6
+    - 2.4
+  levels:
+  - id: line_short_calm
+    wind: calm
+    sensor_delay: none
+    score: short_spacing
+  - id: line_sustained_calm
+    wind: calm
+    sensor_delay: none
+    score: sustained_spacing
+  - id: line_gust
+    wind: light
+    sensor_delay: none
+    score: sustained_spacing
+  - id: line_delay
+    wind: calm
+    sensor_delay: light
+    score: sustained_spacing
+  - id: line_joint
+    wind: light
+    sensor_delay: light
+    score: sustained_spacing
+- id: pace_pause
+  name: 变速与停走
+  task: cooperative_following
+  horizon_s: 45
+  route:
+    pattern: smooth_speed_changes_and_pause
+    cruise_speed_mps:
+    - 1.8
+    - 2.8
+    pace_change_count:
+    - 1
+    - 2
+    scripted_pause_count: 1
+    scripted_pause_duration_s:
+    - 1.0
+    - 2.0
+  levels:
+  - id: pace_calm
+    wind: calm
+    sensor_delay: none
+    score: sustained_spacing
+  - id: pace_gust
+    wind: moderate
+    sensor_delay: none
+    score: sustained_spacing
+  - id: pace_delay
+    wind: calm
+    sensor_delay: moderate
+    score: sustained_spacing
+  - id: pace_joint
+    wind: moderate
+    sensor_delay: moderate
+    score: sustained_spacing
+- id: turns_altitude
+  name: 转弯与升降
+  task: cooperative_following
+  horizon_s: 60
+  route:
+    patterns:
+    - single_bend_with_climb
+    - two_bends_with_descent
+    cruise_speed_mps:
+    - 2.0
+    - 3.2
+    bend_radius_m:
+    - 12
+    - 20
+    bend_angle_deg:
+    - 25
+    - 50
+    elevation_change_m:
+    - 1.0
+    - 4.0
+  levels:
+  - id: turns_calm
+    wind: calm
+    sensor_delay: none
+    score: sustained_spacing
+  - id: turns_gust
+    wind: elevated
+    sensor_delay: none
+    score: sustained_spacing
+  - id: turns_delay
+    wind: calm
+    sensor_delay: moderate
+    score: sustained_spacing
+  - id: turns_joint
+    wind: elevated
+    sensor_delay: moderate
+    score: sustained_spacing
+- id: unseen_routes
+  name: 未见航线
+  task: cooperative_following
+  horizon_s: 90
+  route:
+    cruise_speed_mps:
+    - 2.0
+    - 3.4
+    training_templates:
+    - two_bends_and_speed_change
+    - single_bend_and_paused_climb
+    - level_s_bend_and_pause
+    holdout_only_templates:
+    - two_bends_climb_then_pause
+    - level_s_bend_pause_then_descent
+    randomized_elements:
+    - bend_direction
+    - elevation_change
+    - speed_change_time
+    - pause_time
+  levels:
+  - id: unseen_calm
+    wind: calm
+    sensor_delay: none
+    score: sustained_spacing
+  - id: unseen_gust
+    wind: strong
+    sensor_delay: none
+    score: sustained_spacing
+  - id: unseen_delay
+    wind: calm
+    sensor_delay: elevated
+    score: sustained_spacing
+  - id: unseen_joint
+    wind: strong
+    sensor_delay: elevated
+    score: sustained_spacing
+- id: fixed_rendezvous
+  name: 大范围会合航点与连续参考跟踪
+  task: fixed_rendezvous
+  score: fixed_waypoint_entry
+  distance_bands:
+    near:
+      start_to_waypoint_distance_m:
+      - 45
+      - 100
+      horizon_s: 45
+    near_medium:
+      start_to_waypoint_distance_m:
+      - 80.0
+      - 140.0
+      horizon_s: 60
+    medium:
+      start_to_waypoint_distance_m:
+      - 120
+      - 210
+      horizon_s: 85
+    medium_far:
+      start_to_waypoint_distance_m:
+      - 180.0
+      - 280.0
+      horizon_s: 110
+    far:
+      start_to_waypoint_distance_m:
+      - 240
+      - 360
+      horizon_s: 145
+  holdout_distance_bands:
+  - near
+  - near_medium
+  - medium
+  - medium_far
+  - far
+  moving_reference_profiles:
+    straight_constant:
+      pattern: straight_level
+      horizon_s: 60
+      cruise_speed_mps:
+      - 2.0
+      - 2.8
+    straight_variable:
+      pattern: straight_level_with_smooth_speed_changes
+      horizon_s: 75
+      cruise_speed_mps:
+      - 2.0
+      - 3.0
+      speed_change_count:
+      - 1
+      - 2
+      speed_variation_amplitude_mps: 0.5
+    curve_altitude:
+      pattern: smooth_bends_with_elevation_change
+      horizon_s: 90
+      cruise_speed_mps:
+      - 2.0
+      - 3.2
+      bend_count:
+      - 1
+      - 2
+      bend_radius_m:
+      - 12
+      - 20
+      elevation_change_m:
+      - 1.0
+      - 4.0
+    speed_straight_05:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 5.0
+      - 5.0
+      horizontal_velocity_scale_mps: 8.0
+    speed_straight_075:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 7.5
+      - 7.5
+      horizontal_velocity_scale_mps: 10.0
+    speed_straight_10:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 10.0
+      - 10.0
+      horizontal_velocity_scale_mps: 13.0
+    speed_straight_125:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 12.5
+      - 12.5
+      horizontal_velocity_scale_mps: 16.0
+    speed_straight_15:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 15.0
+      - 15.0
+      horizontal_velocity_scale_mps: 19.0
+    speed_straight_175:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 17.5
+      - 17.5
+      horizontal_velocity_scale_mps: 22.0
+    speed_straight_20:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 20.0
+      - 20.0
+      horizontal_velocity_scale_mps: 25.0
+    speed_straight_225:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 22.5
+      - 22.5
+      horizontal_velocity_scale_mps: 29.0
+    speed_straight_25:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 25.0
+      - 25.0
+      horizontal_velocity_scale_mps: 32.0
+    speed_straight_275:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 27.5
+      - 27.5
+      horizontal_velocity_scale_mps: 35.0
+    speed_straight_30:
+      pattern: straight_level
+      horizon_s: 20
+      cruise_speed_mps:
+      - 30.0
+      - 30.0
+      horizontal_velocity_scale_mps: 38.0
+    speed_variable_15:
+      pattern: straight_level_with_smooth_speed_changes
+      horizon_s: 45
+      cruise_speed_mps:
+      - 15.0
+      - 15.0
+      speed_change_count:
+      - 1
+      - 2
+      speed_variation_amplitude_mps: 1.0
+      horizontal_velocity_scale_mps: 20.0
+    speed_variable_20:
+      pattern: straight_level_with_smooth_speed_changes
+      horizon_s: 45
+      cruise_speed_mps:
+      - 20.0
+      - 20.0
+      speed_change_count:
+      - 1
+      - 2
+      speed_variation_amplitude_mps: 1.5
+      horizontal_velocity_scale_mps: 27.0
+    speed_variable_25:
+      pattern: straight_level_with_smooth_speed_changes
+      horizon_s: 45
+      cruise_speed_mps:
+      - 25.0
+      - 25.0
+      speed_change_count:
+      - 1
+      - 2
+      speed_variation_amplitude_mps: 2.0
+      horizontal_velocity_scale_mps: 34.0
+    speed_curve_15:
+      pattern: smooth_bends_with_elevation_change
+      horizon_s: 60
+      cruise_speed_mps:
+      - 15.0
+      - 15.0
+      bend_count:
+      - 1
+      - 1
+      bend_radius_m:
+      - 100
+      - 160
+      bend_angle_deg:
+      - 15
+      - 30
+      elevation_change_m:
+      - 1.0
+      - 3.0
+      horizontal_velocity_scale_mps: 19.0
+    speed_curve_20:
+      pattern: smooth_bends_with_elevation_change
+      horizon_s: 60
+      cruise_speed_mps:
+      - 20.0
+      - 20.0
+      bend_count:
+      - 1
+      - 1
+      bend_radius_m:
+      - 180
+      - 260
+      bend_angle_deg:
+      - 15
+      - 30
+      elevation_change_m:
+      - 1.0
+      - 3.0
+      horizontal_velocity_scale_mps: 25.0
+    speed_curve_25:
+      pattern: smooth_bends_with_elevation_change
+      horizon_s: 60
+      cruise_speed_mps:
+      - 25.0
+      - 25.0
+      bend_count:
+      - 1
+      - 1
+      bend_radius_m:
+      - 280
+      - 380
+      bend_angle_deg:
+      - 15
+      - 30
+      elevation_change_m:
+      - 1.0
+      - 3.0
+      horizontal_velocity_scale_mps: 32.0
+    speed_endurance_20:
+      pattern: straight_level
+      horizon_s: 90
+      cruise_speed_mps:
+      - 20.0
+      - 20.0
+      horizontal_velocity_scale_mps: 25.0
+    speed_endurance_25:
+      pattern: straight_level
+      horizon_s: 90
+      cruise_speed_mps:
+      - 25.0
+      - 25.0
+      horizontal_velocity_scale_mps: 32.0
+    speed_endurance_30:
+      pattern: straight_level
+      horizon_s: 90
+      cruise_speed_mps:
+      - 30.0
+      - 30.0
+      horizontal_velocity_scale_mps: 38.0
+  levels:
+  - id: rendezvous_near_calm
+    distance_band: near
+    wind: calm
+    sensor_delay: none
+  - id: rendezvous_near_medium_calm
+    distance_band: near_medium
+    wind: calm
+    sensor_delay: none
+  - id: rendezvous_medium_calm
+    distance_band: medium
+    wind: calm
+    sensor_delay: none
+  - id: rendezvous_medium_far_calm
+    distance_band: medium_far
+    wind: calm
+    sensor_delay: none
+  - id: rendezvous_far_calm
+    distance_band: far
+    wind: calm
+    sensor_delay: none
+  - id: rendezvous_far_gust
+    distance_band: far
+    wind: moderate
+    sensor_delay: none
+  - id: rendezvous_far_delay
+    distance_band: far
+    wind: calm
+    sensor_delay: moderate
+  - id: rendezvous_far_joint
+    distance_band: far
+    wind: moderate
+    sensor_delay: moderate
+  - id: moving_reference_straight
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: straight_constant
+    wind: calm
+    sensor_delay: none
+  - id: moving_reference_variable
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: straight_variable
+    wind: calm
+    sensor_delay: none
+  - id: moving_reference_curve
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: curve_altitude
+    wind: calm
+    sensor_delay: none
+  - id: moving_reference_curve_gust
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: curve_altitude
+    wind: moderate
+    sensor_delay: none
+  - id: moving_reference_curve_delay
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: curve_altitude
+    wind: calm
+    sensor_delay: moderate
+  - id: moving_reference_curve_joint
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: curve_altitude
+    wind: moderate
+    sensor_delay: moderate
+  - id: speed_straight_05
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_05
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_075
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_075
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_10
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_10
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_125
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_125
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_15
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_15
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_175
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_175
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_20
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_20
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_225
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_225
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_25
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_25
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_275
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_275
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_30
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_30
+    wind: calm
+    sensor_delay: none
+  - id: speed_variable_15
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_variable_15
+    wind: calm
+    sensor_delay: none
+  - id: speed_variable_20
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_variable_20
+    wind: calm
+    sensor_delay: none
+  - id: speed_variable_25
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_variable_25
+    wind: calm
+    sensor_delay: none
+  - id: speed_curve_15
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_curve_15
+    wind: calm
+    sensor_delay: none
+  - id: speed_curve_20
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_curve_20
+    wind: calm
+    sensor_delay: none
+  - id: speed_curve_25
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_curve_25
+    wind: calm
+    sensor_delay: none
+  - id: speed_straight_20_wind
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_20
+    wind: light
+    sensor_delay: none
+  - id: speed_straight_20_delay
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_20
+    wind: calm
+    sensor_delay: speed_light
+  - id: speed_straight_20_joint
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_straight_20
+    wind: light
+    sensor_delay: speed_light
+  - id: speed_endurance_20
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_endurance_20
+    wind: calm
+    sensor_delay: none
+  - id: speed_endurance_25
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_endurance_25
+    wind: calm
+    sensor_delay: none
+  - id: speed_endurance_30
+    task: time_indexed_route_tracking
+    score: scheduled_reference_tracking
+    reference_profile: speed_endurance_30
+    wind: calm
+    sensor_delay: none
+- id: advanced_endurance_tracking
+  name: 长时综合参考跟踪
+  task: time_indexed_route_tracking
+  score: scheduled_reference_tracking
+  moving_reference_profiles:
+    endurance_joint_pause:
+      training_templates:
+      - smooth_two_bends_pause_then_climb_with_speed_changes
+      holdout_only_templates:
+      - smooth_two_bends_descent_then_pause_with_speed_changes
+      horizon_s: 105
+      cruise_speed_mps:
+      - 3.0
+      - 3.4
+      speed_change_count:
+      - 2
+      - 2
+      speed_variation_amplitude_mps: 0.4
+      scripted_pause_duration_s:
+      - 2.0
+      - 4.0
+      bend_radius_m:
+      - 20
+      - 32
+      bend_angle_deg:
+      - 18
+      - 30
+      elevation_change_m:
+      - 2.0
+      - 5.0
+      horizontal_velocity_scale_mps: 6.0
+    endurance_joint_15:
+      training_templates: &id001
+      - smooth_two_bends_climb_with_speed_changes
+      holdout_only_templates: &id002
+      - smooth_two_bends_descent_with_speed_changes
+      horizon_s: 120
+      cruise_speed_mps:
+      - 15.0
+      - 16.0
+      speed_change_count: &id003
+      - 2
+      - 2
+      speed_variation_amplitude_mps: 1.5
+      bend_radius_m:
+      - 180
+      - 250
+      bend_angle_deg: &id004
+      - 16
+      - 26
+      elevation_change_m: &id005
+      - 3.0
+      - 6.0
+      horizontal_velocity_scale_mps: 20.0
+    endurance_joint_20:
+      training_templates: *id001
+      holdout_only_templates: *id002
+      horizon_s: 110
+      cruise_speed_mps:
+      - 20.0
+      - 21.5
+      speed_change_count: *id003
+      speed_variation_amplitude_mps: 1.5
+      bend_radius_m:
+      - 260
+      - 360
+      bend_angle_deg: *id004
+      elevation_change_m: *id005
+      horizontal_velocity_scale_mps: 27.0
+    endurance_joint_25:
+      training_templates: *id001
+      holdout_only_templates: *id002
+      horizon_s: 100
+      cruise_speed_mps:
+      - 24.0
+      - 25.0
+      speed_change_count: *id003
+      speed_variation_amplitude_mps: 2.0
+      bend_radius_m:
+      - 330
+      - 450
+      bend_angle_deg: *id004
+      elevation_change_m:
+      - 4.0
+      - 8.0
+      horizontal_velocity_scale_mps: 34.0
+    endurance_joint_peak30:
+      training_templates: *id001
+      holdout_only_templates: *id002
+      horizon_s: 95
+      cruise_speed_mps:
+      - 26.5
+      - 27.5
+      speed_change_count: *id003
+      speed_variation_amplitude_mps: 2.5
+      bend_radius_m:
+      - 430
+      - 580
+      bend_angle_deg: *id004
+      elevation_change_m:
+      - 4.0
+      - 8.0
+      horizontal_velocity_scale_mps: 38.0
+  levels:
+  - id: endurance_joint_pause
+    reference_profile: endurance_joint_pause
+    wind: light
+    sensor_delay: light
+  - id: endurance_joint_15
+    reference_profile: endurance_joint_15
+    wind: light
+    sensor_delay: light
+  - id: endurance_joint_20
+    reference_profile: endurance_joint_20
+    wind: moderate
+    sensor_delay: moderate
+  - id: endurance_joint_25
+    reference_profile: endurance_joint_25
+    wind: moderate
+    sensor_delay: moderate
+  - id: endurance_joint_peak30
+    reference_profile: endurance_joint_peak30
+    wind: moderate
+    sensor_delay: moderate
+- id: randomized_endurance_tracking
+  name: 随机长时参考航线
+  task: time_indexed_route_tracking
+  score: scheduled_reference_tracking
+  moving_reference_profiles:
+    endurance_random_25:
+      patterns: &id006
+      - smooth_bends_climb_with_speed_changes
+      - smooth_bends_descent_with_speed_changes
+      - smooth_bends_level_with_speed_changes
+      horizon_s: 110
+      cruise_speed_mps:
+      - 20.0
+      - 23.0
+      speed_change_count: &id007
+      - 1
+      - 2
+      speed_variation_amplitude_mps: 2.0
+      bend_count: &id008
+      - 1
+      - 2
+      bend_radius_m:
+      - 240
+      - 420
+      bend_angle_deg: &id009
+      - 14
+      - 35
+      elevation_change_m: &id010
+      - 2.0
+      - 8.0
+      horizontal_velocity_scale_mps: 34.0
+    endurance_random_peak30:
+      patterns: *id006
+      horizon_s: 95
+      cruise_speed_mps:
+      - 25.0
+      - 27.5
+      speed_change_count: *id007
+      speed_variation_amplitude_mps: 2.5
+      bend_count: *id008
+      bend_radius_m:
+      - 380
+      - 620
+      bend_angle_deg: *id009
+      elevation_change_m: *id010
+      horizontal_velocity_scale_mps: 38.0
+  levels:
+  - id: endurance_random_25
+    reference_profile: endurance_random_25
+    wind: moderate
+    sensor_delay: randomized_endurance
+  - id: endurance_random_peak30
+    reference_profile: endurance_random_peak30
+    wind: moderate
+    sensor_delay: randomized_endurance

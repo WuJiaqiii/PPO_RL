@@ -14,6 +14,7 @@ from time import perf_counter
 from types import SimpleNamespace
 
 import torch
+import torch.nn.functional as F
 
 from pursuit_rl.artifacts.io import write_json
 from pursuit_rl.curriculum.controllers import baseline_for, teacher_for
@@ -94,7 +95,9 @@ def collect_dagger_visual(
     )
 
 
-def ppo_episode_visual(model, task, rollout_steps, smoke_steps=None):
+def ppo_episode_visual(
+    model, task, rollout_steps, smoke_steps=None, bc_data=None, bc_weight=0.0
+):
     env = task.native
     stop = min(env.steps, smoke_steps) if smoke_steps is not None else env.steps
     updates, transitions, terminals, metrics = 0, 0, 0, []
@@ -133,7 +136,9 @@ def ppo_episode_visual(model, task, rollout_steps, smoke_steps=None):
             not value.isfinite().all() for value in data.values()
         ):
             raise FloatingPointError("Invalid visual on-policy batch")
-        statistics = model.update(SimpleNamespace(**data))
+        statistics = model.update(
+            SimpleNamespace(**data), bc_data=bc_data, bc_weight=bc_weight
+        )
         if any(
             not parameter.isfinite().all() for parameter in model.parameters()
         ):
@@ -150,6 +155,7 @@ def ppo_episode_visual(model, task, rollout_steps, smoke_steps=None):
         "sample_cut_only": env.clock < env.steps and bool(env.active.any()),
         "mean_actor_loss": sum(m["actor_loss"] for m in metrics) / max(1, len(metrics)),
         "mean_critic_loss": sum(m["critic_loss"] for m in metrics) / max(1, len(metrics)),
+        "mean_bc_loss": sum(m.get("bc_loss", 0.0) for m in metrics) / max(1, len(metrics)),
     }
 
 
@@ -278,6 +284,55 @@ def load_checkpoint(path, model, replay, identity):
     return saved["progress"]
 
 
+
+
+@torch.no_grad()
+def collect_critic_returns(factory, index, count, seed):
+    """Roll out the visual PD teacher and compute Monte-Carlo value targets."""
+    task = factory.make(index, count, seed, holdout=False)
+    states, rewards = [], []
+    for _ in range(task.native.steps):
+        states.append(task.critic_observe())
+        reward, _, _, _ = task.step(task.visual_pd())
+        rewards.append(reward)
+    running = torch.zeros(
+        task.n, dtype=rewards[0].dtype, device=rewards[0].device
+    )
+    returns = []
+    for reward in reversed(rewards):
+        running = reward + task.reward_state.gamma * running
+        returns.append(running)
+    returns.reverse()
+    observations = torch.stack(states).transpose(0, 1).reshape(-1, CRITIC_DIM)
+    targets = torch.stack(returns).transpose(0, 1).reshape(-1)
+    return observations, targets
+
+
+def pretrain_critic(model, observations, targets, updates, batch_size):
+    """Supervised critic warm start on discounted teacher returns."""
+    losses = []
+    model.critic.train()
+    for _ in range(updates):
+        ids = torch.randint(
+            0, len(targets), (min(batch_size, len(targets)),),
+            device=model.device,
+        )
+        prediction = model.critic(observations[ids]).squeeze(-1)
+        loss = F.huber_loss(prediction, targets[ids])
+        model.critic_optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(
+            model.critic.parameters(), model.config["max_grad_norm"]
+        )
+        model.critic_optimizer.step()
+        losses.append(float(loss.detach()))
+    return {
+        "updates": updates,
+        "samples": int(len(targets)),
+        "huber": sum(losses) / max(1, len(losses)),
+    }
+
+
 def train_visual(
     factory,
     out,
@@ -309,10 +364,16 @@ def train_visual(
         "consecutive_passes": 0,
         "status": "training",
         "retention_reference": {},
+        "bc_completed": [],
+        "bc_checks": [],
+        "critic_pretrained": [],
+        "critic_pretrain": [],
     }
     out = Path(out)
     if resume:
         progress = load_checkpoint(out / "last.pt", model, replay, identity)
+        for key in ("bc_completed", "bc_checks", "critic_pretrained", "critic_pretrain"):
+            progress.setdefault(key, [])
     elif (out / "last.pt").exists():
         raise ValueError("Output already has a run; use --resume or a new directory")
     if not resume:
@@ -330,6 +391,103 @@ def train_visual(
         course = factory.courses[index]
         start_round = progress["next_round"] if index == progress["next_level"] else 0
         passed = False
+
+        critic_episodes = int(training.get("critic_pretrain_episodes", 0))
+        if index not in progress["critic_pretrained"] and critic_episodes > 0:
+            started = perf_counter()
+            critic_observations, critic_targets = collect_critic_returns(
+                factory, index, critic_episodes, scenario_seed()
+            )
+            record = {
+                "level": index + 1,
+                "name": course.name,
+                **pretrain_critic(
+                    model,
+                    critic_observations,
+                    critic_targets,
+                    int(training.get("critic_pretrain_updates", 0)),
+                    int(training.get("critic_pretrain_batch_size", 256)),
+                ),
+                "seconds": perf_counter() - started,
+            }
+            progress["critic_pretrain"].append(record)
+            progress["critic_pretrained"].append(index)
+            save_checkpoint(out / "last.pt", model, replay, progress, identity)
+            print(
+                "CRITIC_PRETRAIN",
+                course.name,
+                record["updates"],
+                "huber",
+                round(record["huber"], 4),
+                "seconds",
+                round(record["seconds"], 2),
+                flush=True,
+            )
+
+        bc_rounds = int(training.get("bc_pretrain_rounds", 0))
+        if index not in progress["bc_completed"] and bc_rounds > 0:
+            bc_target = float(training.get("bc_target_success", 0.0))
+            for bc_round in range(bc_rounds):
+                started = perf_counter()
+                indices = selected_indices(factory, index, progress["completed"])
+                dagger_records = []
+                for replay_index in indices:
+                    count = (
+                        training["parallel_envs"]
+                        if replay_index == index
+                        else training["retention_envs"]
+                    )
+                    task = factory.make(replay_index, count, scenario_seed())
+                    observations, labels, record = collect_dagger_visual(
+                        model,
+                        task,
+                        cfg["teacher"],
+                        1.0,
+                        training["label_stride"],
+                        training["max_labels_per_rollout"],
+                        smoke_steps,
+                    )
+                    replay.add(replay_index, observations, labels)
+                    dagger_records.append({"course": replay_index + 1, **record})
+                imitation = fit_imitation(
+                    model,
+                    replay,
+                    index,
+                    training,
+                    int(training.get("bc_pretrain_updates", 512)),
+                )
+                score = development_visual(factory, model, index, smoke_steps)
+                record = {
+                    "level": index + 1,
+                    "name": course.name,
+                    "phase": "bc",
+                    "round": bc_round + 1,
+                    "dagger": dagger_records,
+                    "imitation": imitation,
+                    "development": score,
+                    "bc_target_success": bc_target,
+                    "seconds": perf_counter() - started,
+                }
+                progress["bc_checks"].append(record)
+                progress["next_level"], progress["next_round"] = index, 0
+                save_checkpoint(out / "last.pt", model, replay, progress, identity)
+                print(
+                    "BC_ROUND",
+                    course.name,
+                    bc_round + 1,
+                    "success",
+                    score["success_rate"],
+                    "target",
+                    bc_target,
+                    "seconds",
+                    round(record["seconds"], 2),
+                    flush=True,
+                )
+                if score["success_rate"] >= bc_target:
+                    break
+            progress["bc_completed"].append(index)
+            save_checkpoint(out / "last.pt", model, replay, progress, identity)
+
         for round_index in range(start_round, training["max_rounds_per_level"]):
             started = perf_counter()
             indices = selected_indices(factory, index, progress["completed"])
@@ -365,6 +523,18 @@ def train_visual(
             )
             imitation = fit_imitation(model, replay, index, training, amount)
             if training["mode"] == "dagger_ppo":
+                bc_weight = float(training.get("bc_aux_weight", 0.0))
+                bc_data = None
+                if bc_weight > 0 and index in replay.data:
+                    bc_observations, bc_labels = replay.sample(
+                        int(training.get("bc_aux_batch_size", 512)),
+                        index,
+                        training["current_replay_fraction"],
+                    )
+                    bc_data = (
+                        bc_observations.to(model.device),
+                        bc_labels.to(model.device),
+                    )
                 for replay_index in indices:
                     count = (
                         training["parallel_envs"]
@@ -376,7 +546,12 @@ def train_visual(
                         {
                             "course": replay_index + 1,
                             **ppo_episode_visual(
-                                model, task, training["rollout_steps"], smoke_steps
+                                model,
+                                task,
+                                training["rollout_steps"],
+                                smoke_steps,
+                                bc_data=bc_data,
+                                bc_weight=bc_weight,
                             ),
                         }
                     )

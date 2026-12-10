@@ -26,6 +26,7 @@ from pursuit_rl.training.visual_rendezvous import (
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs/visual_rendezvous/20_visual_ctbr_12.yaml"
+SMOOTH_CONFIG = ROOT / "configs/visual_rendezvous/21_visual_ctbr_16.yaml"
 
 
 class VisualRendezvousTests(unittest.TestCase):
@@ -58,6 +59,65 @@ class VisualRendezvousTests(unittest.TestCase):
             [c.task for c in factory.courses].count("moving_rendezvous"), 6
         )
         self.assertEqual([c.index for c in factory.courses], list(range(12)))
+
+    def test_smoothed_curriculum_has_sixteen_courses(self):
+        config = load_experiment(SMOOTH_CONFIG)
+        curriculum = yaml.safe_load((ROOT / config["curriculum"]).read_text())
+        factory = CourseFactory(self.api, config, curriculum, "cpu")
+        names = [course.name for course in factory.courses]
+        self.assertEqual(len(factory.courses), 16)
+        self.assertEqual(
+            [course.task for course in factory.courses].count("fixed_rendezvous"), 8
+        )
+        self.assertEqual(
+            [course.task for course in factory.courses].count("moving_rendezvous"), 8
+        )
+        self.assertIn("rendezvous_near_medium_calm", names)
+        self.assertIn("rendezvous_medium_far_calm", names)
+        self.assertIn("capture_straight_05", names)
+        self.assertIn("capture_straight_15", names)
+        self.assertEqual(
+            config["rewards"]["common"]["failure_remaining_cap_s"], 20.0
+        )
+        self.assertEqual(config["rewards"]["common"]["reward_scale"], 0.1)
+        self.assertTrue(config["visual"]["normalize_observations"])
+        self.assertEqual(config["training"]["bc_pretrain_rounds"], 3)
+        self.assertEqual(
+            config["training"]["critic_pretrain_episodes"], 16
+        )
+
+    def test_failure_cost_is_capped_and_scaled(self):
+        config = load_experiment(SMOOTH_CONFIG)
+        curriculum = yaml.safe_load((ROOT / config["curriculum"]).read_text())
+        factory = CourseFactory(self.api, config, curriculum, "cpu")
+        task = factory.make(0, 2, 17_000_000)
+        zeros = torch.zeros(2, 4)
+        live = torch.ones(2, dtype=torch.bool)
+        done = live.clone()
+        failed = live.clone()
+        hit = torch.zeros(2, dtype=torch.bool)
+        reward, parts = task.reward_state.step(
+            zeros, zeros, live, done, failed, hit
+        )
+        # 20 base + 1.0/s * cap 20 s = 40, then reward_scale=0.1.
+        self.assertAlmostEqual(float(parts["terminal"][0]), -40.0, places=5)
+        self.assertAlmostEqual(
+            float(reward[0]), float(sum(parts.values())[0]) * 0.1, places=5
+        )
+
+    def test_normalized_observations_are_finite(self):
+        config = load_experiment(SMOOTH_CONFIG)
+        curriculum = yaml.safe_load((ROOT / config["curriculum"]).read_text())
+        factory = CourseFactory(self.api, config, curriculum, "cpu")
+        for index in (0, 8):
+            task = factory.make(index, 2, 16_000_000 + index)
+            observation = task.observe()
+            critic = task.critic_observe()
+            self.assertEqual(observation.shape, (2, OBSERVATION_DIM))
+            self.assertEqual(critic.shape, (2, CRITIC_DIM))
+            self.assertTrue(torch.isfinite(observation).all())
+            self.assertTrue(torch.isfinite(critic).all())
+            self.assertLessEqual(float(observation.abs().max()), 10.0)
 
     def test_observation_and_action_contracts(self):
         factory = self.factory()
