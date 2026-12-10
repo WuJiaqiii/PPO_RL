@@ -1,0 +1,4 @@
+extends: 25_goal_bc_only_16.yaml
+description: BC-only goal_pd screening with observation normalisation disabled.
+visual:
+  normalize_observations: false

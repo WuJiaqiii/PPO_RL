@@ -1,0 +1,11 @@
+extends: 22_goal_teacher_16.yaml
+description: BC-only screening for the goal_pd teacher; stops before PPO and requires
+  the BC target.
+training:
+  mode: bc_only
+  bc_pretrain_rounds: 8
+  bc_pretrain_updates: 1024
+  bc_target_success: 0.5
+  bc_require_target: true
+  critic_pretrain_episodes: 0
+  critic_pretrain_updates: 0

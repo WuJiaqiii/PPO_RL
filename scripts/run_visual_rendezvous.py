@@ -206,7 +206,19 @@ def main():
     parser.add_argument(
         "--split", choices=("development", "holdout"), default="holdout"
     )
+    parser.add_argument(
+        "--levels",
+        help="Comma-separated 1-based course levels for evaluate, e.g. 1,2,3",
+    )
     args = parser.parse_args()
+    if args.levels is not None:
+        try:
+            parsed = sorted({int(part) for part in args.levels.split(",")})
+        except ValueError as error:
+            parser.error("--levels must be comma-separated integers")
+        if not parsed or parsed[0] < 1:
+            parser.error("--levels must use positive 1-based course levels")
+        args.levels = parsed
     if args.device != "cpu" and not args.device.startswith("cuda"):
         parser.error("Supported devices are cpu and CUDA")
     if args.device.startswith("cuda") and not torch.cuda.is_available():

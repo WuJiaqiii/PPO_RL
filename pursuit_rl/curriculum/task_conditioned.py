@@ -142,7 +142,7 @@ def validate_experiment(experiment, curriculum):
             raise ValueError("Invalid evaluation split")
     if any(seed >= 10_000_000 or seed < 0 for seeds in split_sets for seed in seeds):
         raise ValueError("Evaluation seeds must be below the reserved training-seed domain")
-    if experiment["training"]["mode"] not in ("dagger_ppo", "dagger_only"):
+    if experiment["training"]["mode"] not in ("dagger_ppo", "dagger_only", "bc_only"):
         raise ValueError("Unknown training mode")
     if not 0 < experiment["evaluation"]["minimum_success_rate"] <= 1:
         raise ValueError("Invalid success threshold")

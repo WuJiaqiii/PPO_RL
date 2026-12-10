@@ -1,0 +1,6 @@
+extends: 25_goal_bc_only_16.yaml
+description: BC-only goal_pd screening using the original v2 BC budget (3 rounds x
+  512 updates).
+training:
+  bc_pretrain_rounds: 3
+  bc_pretrain_updates: 512

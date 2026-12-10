@@ -1,0 +1,10 @@
+extends: 21_visual_ctbr_16.yaml
+description: Goal-PD teacher (true target, no wind/drag privilege) with the v2 BC-first/PPO
+  pipeline.
+teacher:
+  visual: false
+  privileged: false
+training:
+  bc_pretrain_rounds: 8
+  bc_pretrain_updates: 1024
+  bc_require_target: true

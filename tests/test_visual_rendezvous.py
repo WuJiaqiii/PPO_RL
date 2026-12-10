@@ -27,6 +27,10 @@ from pursuit_rl.training.visual_rendezvous import (
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs/visual_rendezvous/20_visual_ctbr_12.yaml"
 SMOOTH_CONFIG = ROOT / "configs/visual_rendezvous/21_visual_ctbr_16.yaml"
+GOAL_CONFIG = ROOT / "configs/visual_rendezvous/22_goal_teacher_16.yaml"
+GOAL_PRIV_CONFIG = ROOT / "configs/visual_rendezvous/23_goal_teacher_privileged_16.yaml"
+BC_ONLY_CONFIG = ROOT / "configs/visual_rendezvous/25_goal_bc_only_16.yaml"
+BC_NORM_OFF_CONFIG = ROOT / "configs/visual_rendezvous/27_goal_bc_only_norm_off_16.yaml"
 
 
 class VisualRendezvousTests(unittest.TestCase):
@@ -59,6 +63,21 @@ class VisualRendezvousTests(unittest.TestCase):
             [c.task for c in factory.courses].count("moving_rendezvous"), 6
         )
         self.assertEqual([c.index for c in factory.courses], list(range(12)))
+
+    def test_teacher_experiment_configs(self):
+        goal = load_experiment(GOAL_CONFIG)
+        privileged = load_experiment(GOAL_PRIV_CONFIG)
+        bc_only = load_experiment(BC_ONLY_CONFIG)
+        norm_off = load_experiment(BC_NORM_OFF_CONFIG)
+        self.assertFalse(goal["teacher"]["visual"])
+        self.assertFalse(goal["teacher"]["privileged"])
+        self.assertTrue(privileged["teacher"]["privileged"])
+        self.assertEqual(goal["training"]["mode"], "dagger_ppo")
+        self.assertTrue(goal["training"]["bc_require_target"])
+        self.assertEqual(bc_only["training"]["mode"], "bc_only")
+        self.assertEqual(bc_only["training"]["critic_pretrain_episodes"], 0)
+        self.assertTrue(bc_only["training"]["bc_require_target"])
+        self.assertFalse(norm_off["visual"]["normalize_observations"])
 
     def test_smoothed_curriculum_has_sixteen_courses(self):
         config = load_experiment(SMOOTH_CONFIG)

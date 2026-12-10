@@ -62,6 +62,7 @@ def collect_dagger_visual(
     visual_teacher = bool(teacher_configuration.get("visual", True))
     teacher = None if visual_teacher else teacher_for(task, teacher_configuration)
     observations, labels = [], []
+    gap_mse, gap_abs = [], []
     env = task.native
     stop = min(env.steps, smoke_steps) if smoke_steps is not None else env.steps
     for _ in range(stop):
@@ -71,6 +72,10 @@ def collect_dagger_visual(
             observations.append(observation[env.active].clone())
             labels.append(label[env.active].clone())
         student = model.predict_tensor(observation)
+        if env.active.any():
+            difference = (student - label)[env.active]
+            gap_mse.append(difference.square().mean(dim=1))
+            gap_abs.append(difference.abs().mean(dim=0))
         use_teacher = torch.rand(env.n, 1, device=student.device) < beta
         task.step(torch.where(use_teacher, label, student))
         if not env.active.any():
@@ -79,6 +84,12 @@ def collect_dagger_visual(
         raise RuntimeError("DAgger collected no live labels")
     observation, target = torch.cat(observations), torch.cat(labels)
     ids = torch.randperm(len(target), device=observation.device)[:max_samples]
+    gap = torch.cat(gap_mse).mean() if gap_mse else torch.tensor(0.0)
+    axis_gap = (
+        torch.stack(gap_abs).mean(dim=0)
+        if gap_abs
+        else torch.zeros(ACTION_DIM)
+    )
     return (
         observation[ids],
         target[ids],
@@ -91,6 +102,8 @@ def collect_dagger_visual(
             "steps": env.clock,
             "beta": beta,
             "samples": len(ids),
+            "action_gap_mse": float(gap),
+            "action_gap_abs": [float(value) for value in axis_gap],
         },
     )
 
@@ -287,13 +300,16 @@ def load_checkpoint(path, model, replay, identity):
 
 
 @torch.no_grad()
-def collect_critic_returns(factory, index, count, seed):
-    """Roll out the visual PD teacher and compute Monte-Carlo value targets."""
+def collect_critic_returns(factory, index, count, seed, teacher_configuration):
+    """Roll out the configured teacher and compute Monte-Carlo value targets."""
     task = factory.make(index, count, seed, holdout=False)
+    visual_teacher = bool(teacher_configuration.get("visual", True))
+    teacher = None if visual_teacher else teacher_for(task, teacher_configuration)
     states, rewards = [], []
     for _ in range(task.native.steps):
         states.append(task.critic_observe())
-        reward, _, _, _ = task.step(task.visual_pd())
+        label = _teacher_label(task, teacher, visual_teacher)
+        reward, _, _, _ = task.step(label)
         rewards.append(reward)
     running = torch.zeros(
         task.n, dtype=rewards[0].dtype, device=rewards[0].device
@@ -365,6 +381,7 @@ def train_visual(
         "status": "training",
         "retention_reference": {},
         "bc_completed": [],
+        "bc_target_reached": [],
         "bc_checks": [],
         "critic_pretrained": [],
         "critic_pretrain": [],
@@ -372,7 +389,13 @@ def train_visual(
     out = Path(out)
     if resume:
         progress = load_checkpoint(out / "last.pt", model, replay, identity)
-        for key in ("bc_completed", "bc_checks", "critic_pretrained", "critic_pretrain"):
+        for key in (
+            "bc_completed",
+            "bc_target_reached",
+            "bc_checks",
+            "critic_pretrained",
+            "critic_pretrain",
+        ):
             progress.setdefault(key, [])
     elif (out / "last.pt").exists():
         raise ValueError("Output already has a run; use --resume or a new directory")
@@ -396,11 +419,19 @@ def train_visual(
         if index not in progress["critic_pretrained"] and critic_episodes > 0:
             started = perf_counter()
             critic_observations, critic_targets = collect_critic_returns(
-                factory, index, critic_episodes, scenario_seed()
+                factory, index, critic_episodes, scenario_seed(), cfg["teacher"]
             )
             record = {
                 "level": index + 1,
                 "name": course.name,
+                "teacher": (
+                    "visual_pd"
+                    if cfg["teacher"].get("visual", True)
+                    else {
+                        "method": cfg["teacher"].get("reach_method", "goal_pd"),
+                        "privileged": bool(cfg["teacher"].get("privileged", False)),
+                    }
+                ),
                 **pretrain_critic(
                     model,
                     critic_observations,
@@ -425,8 +456,9 @@ def train_visual(
             )
 
         bc_rounds = int(training.get("bc_pretrain_rounds", 0))
+        bc_target = float(training.get("bc_target_success", 0.0))
+        bc_reached = index in progress["bc_target_reached"]
         if index not in progress["bc_completed"] and bc_rounds > 0:
-            bc_target = float(training.get("bc_target_success", 0.0))
             for bc_round in range(bc_rounds):
                 started = perf_counter()
                 indices = selected_indices(factory, index, progress["completed"])
@@ -484,9 +516,32 @@ def train_visual(
                     flush=True,
                 )
                 if score["success_rate"] >= bc_target:
+                    bc_reached = True
+                    if index not in progress["bc_target_reached"]:
+                        progress["bc_target_reached"].append(index)
                     break
             progress["bc_completed"].append(index)
             save_checkpoint(out / "last.pt", model, replay, progress, identity)
+
+        if bool(training.get("bc_require_target", False)) and not bc_reached:
+            progress["status"] = "bc_gate_not_met"
+            save_checkpoint(out / "last.pt", model, replay, progress, identity)
+            print(
+                "BC_GATE_NOT_MET",
+                course.name,
+                "target",
+                bc_target,
+                flush=True,
+            )
+            break
+        if training.get("mode") == "bc_only":
+            if index not in progress["completed"]:
+                progress["completed"].append(index)
+            progress["next_level"] = index + 1
+            progress["next_round"] = 0
+            save_checkpoint(out / "last.pt", model, replay, progress, identity)
+            print("BC_ONLY_COMPLETE", course.name, flush=True)
+            continue
 
         for round_index in range(start_round, training["max_rounds_per_level"]):
             started = perf_counter()
@@ -662,9 +717,12 @@ def train_visual(
             save_checkpoint(out / "last.pt", model, replay, progress, identity)
             break
     else:
-        progress["status"] = (
-            "complete" if last_level == len(factory.courses) else "stopped_at_requested_level"
-        )
+        if training.get("mode") == "bc_only":
+            progress["status"] = "bc_only_complete"
+        else:
+            progress["status"] = (
+                "complete" if last_level == len(factory.courses) else "stopped_at_requested_level"
+            )
         save_checkpoint(out / "last.pt", model, replay, progress, identity)
     return progress
 
@@ -707,7 +765,15 @@ def evaluate_visual(args, factory, fingerprint, code):
     model.load_state_dict(saved["model"])
     model.eval()
     split = factory.experiment["evaluation"][args.split]
-    indices = [course.index for course in factory.courses]
+    levels = getattr(args, "levels", None)
+    selected = set(levels) if levels else None
+    indices = [
+        course.index
+        for course in factory.courses
+        if selected is None or course.index + 1 in selected
+    ]
+    if not indices:
+        raise ValueError("No courses selected by --levels")
     methods = ["student", "visual_pd", "goal_pd"]
     identity = {
         "checkpoint_sha256": hashlib.sha256(checkpoint_bytes).hexdigest(),
@@ -719,6 +785,7 @@ def evaluate_visual(args, factory, fingerprint, code):
         "training_seed": saved["identity"]["seed"],
         "training_status": saved["progress"]["status"],
         "passed_course_count": len(saved["progress"]["passed"]),
+        "levels": [index + 1 for index in indices],
         "torch_version": str(torch.__version__),
     }
     jobs = [(index, seed) for index in indices for seed in split["seeds"]]
