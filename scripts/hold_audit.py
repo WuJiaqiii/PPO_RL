@@ -19,7 +19,7 @@ def load_models(paths, device):
 
 
 @torch.no_grad()
-def audit(models, case, seed, n, steps, device):
+def audit(models, case, seed, n, steps, device, recorder=None):
     # Duplicate the exact same initial states and disturbances across policies.
     gen = torch.Generator(device=device).manual_seed(seed + 10000)
 
@@ -64,6 +64,8 @@ def audit(models, case, seed, n, steps, device):
         if acc:
             u.vel += force * (env.dt * acc)
         nxt, _, bad, _ = env.transition(action)
+        if recorder is not None:
+            recorder(env, nxt, action, bad)
         obs = torch.where(failed[:, None], obs, nxt)
         history.append(obs)
         failed |= bad
