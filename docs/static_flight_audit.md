@@ -32,3 +32,14 @@ configs/static_flight_audit/hover.json：固定参考点、最小记录时长、
     python scripts/audit_static_flight.py --config configs/static_flight_audit/hover.json --input traces/*.json --output runs/static_flight_audit/report.json
 
 报告含时间加权位置 RMSE、各项最大值、违规采样数、首个违规采样时刻、各回合完整性与通过情况。任一回合未通过时退出码为1。输入为已采集数据；当前仓库没有新增轨迹生成器或训练实验启动器。
+
+## v2 评分器复审
+
+- 时间阈值比较允许 1e-12 相对舍入误差，安全阈值仍严格比较。
+- 拒绝重复 JSON 键、非标准 NaN/Infinity、数值溢出、重复输入及无效配置。
+- RMSE 先归一化再平方，防止极端有限输入导致数值溢出。
+- 报告 schema_version=2，记录配置和成功解析输入的 SHA-256。
+- 输出必须是新文件，使用同目录临时文件及硬链接原子发布；不覆盖原有报告、输入或符号链接。需要支持硬链接的文件系统。
+- 退出码：0 全部通过；1 存在失败回合（包括缺失或非法输入）；2 参数、配置或输出发布错误。
+
+本次没有修改 PPO、奖励、课程、动力学或检查点加载代码，也没有增加训练入口。22 项独立评分器回归测试通过不代表原有策略通过飞行安全验证。
