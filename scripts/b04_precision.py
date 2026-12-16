@@ -78,7 +78,7 @@ class Training:
 
 
 @torch.no_grad()
-def evaluate(models, case, seed, n, h, d, output=None):
+def evaluate(models, case, seed, n, h, d, output=None, observer=None):
     # Same initialization and random stream as Batch03 for R00, R01, R09.
     g = torch.Generator(device=d).manual_seed(seed + 10000)
 
@@ -150,6 +150,8 @@ def evaluate(models, case, seed, n, h, d, output=None):
     rows = []
     for j, name in enumerate(models):
         y = x[:, j * n : (j + 1) * n]
+        if observer is not None:
+            observer(name, y[:, :, :4].cpu().numpy())
         p, v, r, failed, cosine, power = y.unbind(2)
         live = failed[-1] == 0
         good = (p < 0.1) & (v < 0.1) & (r < 0.087)

@@ -23,6 +23,9 @@ class Mixed:
             - 1
         )
 
+    def draw_case(self, q):
+        return torch.where(q < -0.6, 0, torch.where(q < 0.2, 3, 8))
+
     def reset(self, mask):
         e = self.env
         e.reset(mask)
@@ -31,7 +34,7 @@ class Mixed:
         q = self.rand(1)
         # 20% A0, 40% A3, 40% A8
         self.case = torch.where(
-            select, torch.where(q < -0.6, 0, torch.where(q < 0.2, 3, 8)), self.case
+            select, self.draw_case(q), self.case
         )
         combo = select & (self.case == 8)
         u.pos = torch.where(combo, e.ref + self.rand(3) * 0.95, u.pos)
