@@ -85,14 +85,28 @@ def evaluate(models, case, seed, n, h, d, output=None, observer=None):
     def rand(k):
         return 2 * torch.rand(n, k, device=d, generator=g) - 1
 
+    # R11 shares R09 initial states, noise and gust; add independent correlated drift.
+    sequence = case == 12
+    if sequence and h != 1500:
+        raise ValueError("R12 requires 30 s")
+    requested = case
+    extra_drift = case in (11, 13, 14, 15, 16, 17, 18)
+    if extra_drift:
+        case = 9
+        extra_gen = torch.Generator(device=d).manual_seed(seed + 70000)
     count = len(models)
     e = Hold(n * count, d, seed, 2, h)
     u = e.u
-    if case == 9:
+    # Draw the same numbers even for removed factors.
+    if requested == 17:
+        rand(3), rand(3), rand(3)
+    elif case == 9:
         u.pos[:n] = e.ref + 0.95 * rand(3)
         u.rot[:n] = exp_so3(0.22 * rand(3), e._eye[:n])
         u.vel[:n] = 0.45 * rand(3)
-    if case in (6, 9):
+    if requested == 16:
+        rand(1), rand(1), rand(1)
+    elif case in (6, 9):
         u.drag[:n] = 0.1 + 0.04 * rand(1).flatten()
         u.tau_rate[:n] = 0.12 + 0.06 * rand(1).flatten()
         u.tau_thrust[:n] = 0.12 + 0.06 * rand(1).flatten()
@@ -114,10 +128,12 @@ def evaluate(models, case, seed, n, h, d, output=None, observer=None):
     import math
 
     for t in range(h):
-        x = lag if case in (5, 8, 9) else obs
+        if sequence:
+            case = (0, 1, 3, 9, 0)[t // 300]
+        x = lag if case in (5, 8, 9) and requested != 13 else obs
         if case in (4, 7, 9):
             x = x.clone()
-            x[:, :6] += 0.015 * rand(6).repeat(count, 1)
+            x[:, :6] += (0.0 if requested == 14 else 0.015) * rand(6).repeat(count, 1)
         acts = []
         for m, b, z in zip(models.values(), mem, x.chunk(count)):
             if t:
@@ -126,14 +142,22 @@ def evaluate(models, case, seed, n, h, d, output=None, observer=None):
                 b.reset(torch.ones_like(z[:, 0], dtype=torch.bool), z)
             acts.append(m(b.pack(z)).tanh())
         a = torch.cat(acts)
-        mag = 0.2 if case in (1, 7, 8, 9, 10) else 0.0
+        mag = 0.2 if requested != 18 and case in (1, 7, 8, 9, 10) else 0.0
         if case == 2:
             mag = 0.2 * math.sin(2 * math.pi * t / 150)
         if case == 3:
             drift = 0.94 * drift + 0.1 * rand(1).repeat(count, 1)
             mag = drift.clamp(-0.4, 0.4)
-        if case == 9 and 100 <= t < 125:
+        if (
+            requested != 15
+            and case == 9
+            and (100 <= t < 125 or (sequence and 1000 <= t < 1025))
+        ):
             mag += 0.75
+        if extra_drift:
+            innovation = 2 * torch.rand(n, 1, device=d, generator=extra_gen) - 1
+            drift = 0.94 * drift + 0.1 * innovation.repeat(count, 1)
+            mag = mag + drift.clamp(-0.4, 0.4)
         u.vel += force * (0.02 * mag)
         nxt, _, bad, _ = e.transition(a)
         prev, lag = obs, prev
@@ -144,6 +168,7 @@ def evaluate(models, case, seed, n, h, d, output=None, observer=None):
             torch.stack([p, v, r, dead.float(), u.rot[:, 2, 2], a.square().mean(1)], 1)
         )
         traces.append(obs[::n, :3])
+    case = requested
     x = torch.stack(records)
     if not torch.isfinite(x[:, :, :3]).all():
         raise FloatingPointError("Nonfinite audit")
