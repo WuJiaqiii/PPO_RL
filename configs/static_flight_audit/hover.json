@@ -1,9 +1,0 @@
-{
-  "reference_m": [0.0, 0.0, 10.0],
-  "min_duration_s": 10.0,
-  "max_gap_s": 0.1,
-  "max_position_error_m": 0.5,
-  "max_speed_mps": 0.5,
-  "max_tilt_deg": 15.0,
-  "max_thrust_load_g": 1.5
-}

@@ -1,4 +1,0 @@
-extends: 19_dagger_ppo_65.yaml
-description: Matched 65-course teacher-privilege ablation; evaluation PD is unchanged.
-teacher:
-  privileged: true

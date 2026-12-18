@@ -9,3 +9,5 @@ dist/
 *.egg-info/
 .DS_Store
 *.pt
+*.npz
+*.mp4

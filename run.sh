@@ -1,74 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
-usage() {
-  printf 'Usage: %s generalize SOURCE_RUN OUTPUT [cuda|cuda:N|cpu] [options]\n' "$0"
-  printf '       %s followup --source-run DIR --prior DIR --out DIR [options]\n' "$0"
-  printf '       %s visual-rendezvous {validate|smoke|train|evaluate} [options]\n' "$0"
-  printf '       %s followup-status DIR [--watch]\n' "$0"
-  printf '       %s SOURCE_RUN OUTPUT [cuda|cuda:N|cpu]\n' "$0"
-  printf 'Generalization options: --smoke, --training-seeds 71 171 271, --experiment FILE\n'
-}
-
-if [[ "${1:-}" == "--help" ]]; then
-  usage
-  exit 0
-fi
-python=${PYTHON:-python}
-repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-
-if [[ "${1:-}" == "visual-rendezvous" ]]; then
-  shift
-  exec "$python" -u "$repo/scripts/run_visual_rendezvous.py" "$@"
-fi
-
-if [[ "${1:-}" == "followup-status" ]]; then
-  shift
-  exec "$python" -u "$repo/scripts/course19_followup_reporting.py" "$@"
-fi
-
-if [[ "${1:-}" == "followup" ]]; then
-  shift
-  exec "$python" -u "$repo/scripts/run_course19_followup.py" "$@"
-fi
-
-if [[ "${1:-}" == "generalize" ]]; then
-  shift
-  if [[ "$#" -lt 2 ]]; then
-    usage >&2
-    exit 2
-  fi
-  source_run=$1
-  out=$2
-  shift 2
-  device=cuda
-  if [[ "$#" -gt 0 && "$1" != --* ]]; then
-    device=$1
-    shift
-  fi
-  exec "$python" -u "$repo/scripts/run_course19_generalization.py" "$@" \
-    --device "$device" --run-dir "$source_run" --out "$out"
-fi
-
-if [[ "$#" -lt 2 || "$#" -gt 3 ]]; then
-  usage >&2
-  exit 2
-fi
-
-source_run=$1
-out=$2
-device=${3:-cuda}
-mkdir -p -- "$out"
-
-for mode in trim fork panel; do
-  log="$out/$mode.log"
-  printf 'Starting %s. Log: %s\n' "$mode" "$log" >&2
-  if "$python" -u "$repo/scripts/run_course19_diagnostics.py" "$mode" \
-    --device "$device" --run-dir "$source_run" --out "$out/$mode" >> "$log" 2>&1; then
-    continue
-  else
-    status=$?
-    printf '%s failed with exit status %d. See %s\n' "$mode" "$status" "$log" >&2
-    exit "$status"
-  fi
+cd "$(dirname "$0")"
+weights=()
+for seed in 901 902 903; do
+  model="${WEIGHT_DIR:-runs/b09}/clean_${seed}/stage4.pt"
+  [[ -f "$model" ]] || { echo "Missing $model. See README.md for training or WEIGHT_DIR." >&2; exit 1; }
+  weights+=("$model")
 done
+out="${OUT:-runs/b10}"
+python -u -m follow.evaluate --weights "${weights[@]}" --device "${DEVICE:-cuda}" --out "$out" "$@"
+python -u -m follow.render "$out" --fps "${FPS:-25}" --video "${VIDEO:-all}"

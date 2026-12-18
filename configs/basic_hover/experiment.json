@@ -1,1 +1,0 @@
-{"envs": 32, "eval_envs": 32, "steps": 150, "rounds": 12, "updates": 4, "gate": 0.8}

@@ -1,77 +1,59 @@
-# PPO RL 无人机仿真实验
+# T01–T08 单目低速跟拍仿真
 
-[Batch09 检测框尺寸偏差鲁棒性实验](docs/batch09_zh.md)
-
-[Batch08 跨任务复习、组合扰动与视觉敏感性实验](docs/batch08_zh.md)
-
-[Batch07 扰动泛化、课程保留和低速跟拍实验指南](docs/batch07_zh.md) · 支持 CUDA 训练、阶段交叉评估和断点续训。
-
-Course 19 使用任务条件化的观测与奖励，把协作跟随、首次交会和持续航迹跟踪纳入同一套课程。DAgger 在训练阶段使用 PD 教师，PPO 更新学生策略。冻结评估分别运行学生与适用的 PD 基线，并保存逐回合配对结果。
-
-## 安装与检查
-
-在仓库根目录使用 Python 3.10 或以上版本。GPU 训练需要 CUDA 版 PyTorch。
+从 experiment/visual-rendezvous-ctbr 的 70734c6 整理。旧批次入口、配置、文档、测试留在原分支。新分支只保留 follow 包、测试和一个批处理入口。请单独建工作树，旧 runs 目录无需搬动。以下命令从旧仓库根目录开始，按实际位置调整 WEIGHT_DIR。
 
 ```bash
-python -m pip install -e '.[curriculum]'
-python -m unittest discover -s tests
-experiment=configs/task_conditioned/19_dagger_ppo_65.yaml
-python scripts/run_task_conditioned_curriculum.py validate --experiment "$experiment"
-python scripts/run_task_conditioned_curriculum.py smoke --experiment "$experiment" \
-  --device cpu --out runs/course19_clean_smoke
+export WEIGHT_DIR="$PWD/runs/b09"
+git fetch origin
+git worktree add -b experiment/filming-t01-t08 ../PPO_RL_T10 origin/experiment/filming-t01-t08
+cd ../PPO_RL_T10
+python -m pip install -e .
+python -m unittest discover -s tests -v
+ffmpeg -encoders | grep libx264
+OUT=runs/b10_smoke VIDEO=none bash run.sh --smoke
+bash run.sh
 ```
 
-## 训练与冻结评估
+使用 Python 3.10+ 和已安装 CUDA PyTorch 的环境。视频需要含 libx264 的 FFmpeg。批处理读取 WEIGHT_DIR 下 clean_901、clean_902、clean_903 各自的 stage4.pt，按此顺序编号 model0–2。应使用与 Batch09 相同的网络和观测。每模型每任务 3 个评估种子，每种子 64 回合，总计 4608 回合。默认输出 runs/b10。中断后用相同参数加 --resume 复用已完成的评估，绘图会重新执行。改变配置请换 OUT。快速检查缩短了各段时间，不计作正式结果。
 
-在新目录中从头训练。每个训练种子使用独立输出目录。
+## 测试协议
+
+冻结策略，1 ms 动力学步长，50 Hz 控制。输入由检测框与自身状态构成，输出 CTBR。采用仿真相机，目标沿世界 X 正方向相对期望机位偏移 2 米。弯道也使用固定世界坐标偏移，不保证机体始终位于目标运动方向后方。目标分段平滑启停，连续段间不重置。目标初始可见，未测试重新搜索。
+
+|任务|时长（秒）|运动|
+|---|---:|---|
+|T01|30|静止|
+|T02|60|直线|
+|T03|60|正弦|
+|T04|60|圆周|
+|T05|60|三维八字|
+|T06|90|静止、直线、正弦、圆周、八字、静止，分别 10/20/20/20/10/10 秒|
+|T07|180|同上，分别 10/30/40/40/50/10 秒|
+|T08|90|与 T06 同初态同路线，每 15 秒切换检测框扰动|
+
+T02–05 首尾各静止 5 秒。T08 顺次为缩小、抖动、放大、组合误差、漂移、恢复干净框。按同模型、种子、slot 比较 T06 与 T08。六段绑定了不同动作，无法仅用 T08 分离各误差类型的因果效应。
+
+score30 是去掉前 5 秒后机位误差小于 0.30 m 且归一化中心误差小于 0.1 的时间比例，退出后计失败。pass30 要求完整飞完且 score30 至少 90%，pass30_95 提高到 95%。同时报告 35/40 cm 档。complete 仅表示未提前退出。RMSE 和分位数统计有效轨迹，包含起步。阶段统计包含起步。
+
+## 输出与回放
+
+summary.csv 按权重和任务汇总，by_seed.csv 保留种子，manifest.json 记录参数和指纹。model0/160001/T08 下有 episodes.csv、phases.csv 和首条、按 score30 排序的中位、最差三条 NPZ。轨迹只保存到首次退出。x 每行是一个控制步结束时的数据，依次为机位误差、画面中心误差、距离、可见、退出、位置 XYZ、参考机位 XYZ、真实框和观测框各 cx cy w h、欧拉角（弧度）、本步四维动作。
+
+默认每任务渲染首模型首种子的中位回合。每条含三维和俯视轨迹、误差、距离、姿态、框历史、控制量七张图，以及同步仪表盘、相机和外部视角视频。相机画面是几何投影重建，未运行检测网络或 AirSim。视频默认 25 fps，轨迹仍为 50 Hz。
 
 ```bash
-run=runs/course19_clean/seed_71
-CUDA_VISIBLE_DEVICES=0 python -u scripts/run_task_conditioned_curriculum.py train \
-  --experiment "$experiment" --seed 71 --device cuda --out "$run"
-
-CUDA_VISIBLE_DEVICES=0 python -u scripts/run_task_conditioned_curriculum.py evaluate \
-  --experiment "$experiment" --checkpoint "$run/last_accepted.pt" \
-  --split holdout --device cuda --out "$run/evaluation"
+python -m follow.render runs/b10 --trace worst --tasks T06 T08 --video dashboard
+python -m follow.render runs/b10 --all-runs --trace median --video all --fps 10
+python -m follow.render runs/b10/model1/160002 --trace first --video none
 ```
 
-同一代码和配置下，给训练命令加 `--resume` 可从上次保存的轮次继续。每关晋级存档在 `last_accepted.pt`，最近训练状态在 `last.pt`。旧存档的续训、评估和未完成诊断使用[历史版本与存档指南](docs/legacy_experiments.md)中的匹配版本。
-
-## 诊断与其他入口
-
-下一批高速与强扰动泛化实验从同一 Course 19 晋级权重分流，运行方式和判读见[泛化实验说明](docs/course19_generalization.md)。
+## 单模型与训练
 
 ```bash
-CUDA_VISIBLE_DEVICES=0 bash run.sh generalize "$run" runs/course19_generalization cuda
+python -m follow.evaluate --weights "$WEIGHT_DIR/clean_901/stage4.pt" --tasks T06 T08 --seeds 160001 --n 64 --device cuda --out runs/paired
+python -m follow.render runs/paired
+python -u -m follow.train --init runs/feedback71/best_L2.pt --device cuda --out runs/b10_train
+WEIGHT_DIR="$PWD/runs/b10_train" OUT=runs/b10_new bash run.sh
 ```
 
-配平、旧关采样分流和冻结宽面板使用原诊断入口。
-
-```bash
-CUDA_VISIBLE_DEVICES=0 bash run.sh "$run" runs/course19_clean_diagnostics cuda
-```
-
-| 需要做什么 | 入口 |
-| --- | --- |
-| 查看 59/65 关配置、教师与评估角色、奖励及独立评估 | [Course 19 课程设计与运行指南](docs/task_conditioned_curriculum.md) |
-| 查看冻结宽面板、配平和训练分流，或者只运行其中一项 | [Course 19 诊断指南](docs/course19_wide_diagnostics.md) |
-| 找旧实验命令、旧存档的处理方法，以及 V2 回放、PN、Rescue 和精度课程入口 | [历史版本与存档指南](docs/legacy_experiments.md) |
-
-## 视觉交会（CTBR）
-
-固定/运动目标交会的新入口：Actor 只看单目检测特征和延迟自身状态，Critic 看真实目标等特权状态，动作直接是四通道 CTBR；飞行器仍是 1 kHz 归档动力学。课程为原固定交会 6 关 + 运动交会 6 关。
-
-```bash
-python scripts/run_visual_rendezvous.py validate \
-  --experiment configs/visual_rendezvous/20_visual_ctbr_12.yaml
-python scripts/run_visual_rendezvous.py smoke --device cpu --out runs/vr_smoke
-```
-
-训练/评估说明见[视觉交会指南](docs/visual_rendezvous.md)。该入口使用检测器特征，不是图像端到端 RL；目标尺寸视为已知，初始偏航对准目标。
-
-v2 修正版使用 16 关平滑课程、先 BC 后 PPO、Critic 预训练、失败惩罚 cap、奖励缩放和观测归一化。教师/BC 多批次实验配置与启动命令见[视觉交会实验批次](docs/visual_rendezvous_experiments.md)；当前优先入口是 `29_visual_bcppo_8x1024_16.yaml`（visual BC→PPO）和 `30_goal_dagger_only_16.yaml`（goal DAgger-only）。
-
-```bash
-python scripts/run_visual_rendezvous.py validate \
-  --experiment configs/visual_rendezvous/21_visual_ctbr_16.yaml
-```
+评估可加 --temporal 或 --calibration pairs.csv，标定集至少十行，列为 w,h,ref_w,ref_h，须与测试集独立。训练使用独立短程任务，默认 clean 三种子、每种子 60 次更新。--arms clean frame episode 同时训练三组。省略 --init 使用内置反馈初始化，不能视为已训练的 feedback71。--resume 接续本版训练存档。旧实验请在原分支复现。

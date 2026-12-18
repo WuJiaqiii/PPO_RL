@@ -1,5 +1,0 @@
-{
- "n": 64, "horizon": 300, "length": 128, "batch": 2048,
- "updates": 5, "epochs": 4, "lr": 0.00003, "interval": 1,
- "patience": 2, "threshold": 0.9, "eval_n": 128
-}

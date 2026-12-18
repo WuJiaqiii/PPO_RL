@@ -3,26 +3,11 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pursuit-rl"
-dynamic = ["version"]
-description = "Vectorized UAV flight simulation with asymmetric velocity-policy PPO"
+name = "ppo-filming"
+version = "10.0.0"
+description = "Low-speed visual filming simulations, PPO and offline playback"
 requires-python = ">=3.10"
-dependencies = ["torch>=2.1", "PyYAML>=6,<7"]
+dependencies = ["torch>=2.1", "numpy>=1.23", "matplotlib>=3.7", "Pillow>=9"]
 
-[project.optional-dependencies]
-pn = ["numpy>=1.23"]
-curriculum = ["numpy>=1.23"]
-trajectories = ["matplotlib>=3.7", "numpy>=1.23", "Pillow>=9"]
-
-[tool.setuptools.dynamic]
-version = {attr = "pursuit_rl.__version__"}
-
-[tool.setuptools.packages.find]
-include = ["pursuit_rl*"]
-
-[tool.setuptools.package-data]
-"pursuit_rl.config" = ["*.yaml"]
-
-[tool.black]
-target-version = ["py310"]
-line-length = 88
+[tool.setuptools]
+packages = ["follow"]
