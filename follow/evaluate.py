@@ -7,7 +7,7 @@ import torch
 from .camera import Detector, BoxFilter, load_gain
 from .scene import filming_observation
 from .tasks import HZ, spans, TASKS, Mission
-from .ppo import Policy
+from .features import History, restore
 
 
 def write(path, rows):
@@ -93,10 +93,11 @@ def simulate(m, tasks, n, seed, device, smoke=False, gain=None, temporal=False):
         b = filt(b, e.visible)
         return b
 
+    history = History(getattr(m, "feature", "raw"))
     b = camera(0)
     for i in range(e.horizon):
         o = filming_observation(b, obs[:, 3:], e.visible)
-        a = m(o).tanh()
+        a = m(history.step(o)).tanh()
         obs, _, bad, _ = e.transition(a)
         b = camera(i + 1)
         R = e.u.rot
@@ -200,7 +201,7 @@ def main():
     gain = load_gain(a.calibration).to(a.device) if a.calibration else None
     files = [
         Path(__file__).with_name(t + ".py")
-        for t in ("evaluate", "plant", "ppo", "camera", "scene", "tasks")
+        for t in ("evaluate", "plant", "ppo", "camera", "scene", "tasks", "features")
     ]
     cfg = dict(
         weights=[str(w) for w in a.weights],
@@ -224,11 +225,10 @@ def main():
     start = time.monotonic()
     total = len(a.weights) * len(a.seeds)
     for i, path in enumerate(a.weights):
-        m = Policy("scratch")
         checkpoint = torch.load(path, map_location="cpu", weights_only=True)
         if checkpoint.get("smoke") and not a.smoke:
             p.error("Smoke checkpoint requires --smoke")
-        m.load_state_dict(checkpoint["model"])
+        m = restore(checkpoint)
         m.to(a.device).eval()
         for s, seed in enumerate(a.seeds):
             folder = a.out / f"model{i}" / str(seed)

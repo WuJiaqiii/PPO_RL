@@ -1,0 +1,10 @@
+extends: b13.yaml
+seeds: [901]
+updates: 6
+every: 3
+envs: 64
+horizon: 150
+batch: 1024
+val_n: 16
+val_steps: 300
+warmup: 100

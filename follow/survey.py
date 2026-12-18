@@ -7,7 +7,7 @@ import torch
 from .config import load, validate, validate_large, ROUTES, integer, between, check
 from .large import Wide
 from .evaluate import write, longest
-from .ppo import Policy
+from .features import History, restore
 
 PROFILES = ("clean", "small", "large", "jitter", "drift", "combined")
 
@@ -91,10 +91,11 @@ def simulate(model, c, seed, device, smoke):
     h = 32 if smoke else c["duration_s"] * 50
     pairs, e = build(c, seed, device, h)
     obs = e.observe()
+    history = History(getattr(model, "feature", "raw"))
     static = e.profile
     data = torch.empty(h, e.n, 26, device=device)
     for i in range(h):
-        a = model(obs).tanh()
+        a = model(history.step(obs)).tanh()
         e.profile = static + e.drifting * (0.10 * np.sin(2 * np.pi * (i + 1) / 1500))
         obs, _, bad, _ = e.transition(a)
         R = e.u.rot
@@ -232,6 +233,7 @@ def main():
             "plant",
             "ppo",
             "evaluate",
+            "features",
         )
     ]
     manifest = dict(
@@ -253,8 +255,7 @@ def main():
         ck = torch.load(path, map_location="cpu", weights_only=True)
         if ck.get("smoke") and not a.smoke:
             p.error("Smoke weights require --smoke")
-        model = Policy("scratch")
-        model.load_state_dict(ck["model"])
+        model = restore(ck)
         model.to(a.device).eval()
         for seed in c["seeds"]:
             print(f"Model {j+1}/{len(a.weights)} seed {seed}", flush=True)

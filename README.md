@@ -1,3 +1,78 @@
+# Batch13 | C08 消融与算法对照
+
+从相同训练种子的 Batch12 C07/passed.pt 出发。目标是判断 C07 之后继续更新是否有收益。所有组新建优化器，采用固定 30% 历史采样（C01–C07 等概率），关闭自动晋级。原 Batch12 的动态回放和优化器跨关状态不在此对照中。旧版训练、测试仍可使用，详见后文。
+
+## 启动与续跑
+
+在仓库根目录执行。默认从 runs/b12/seed_901/C07/passed.pt 等路径读取正式权重，按 901、902、903 顺序执行。只跑一个种子时加 --seeds 901。代码拒绝短流程检查权重。试运行和正式实验用不同目录。
+
+```bash
+git pull --ff-only
+python -m pip install -e .
+python -m unittest discover -s tests -p 'test_ablate.py' -v
+# 低预算管线检查，默认只读 901
+OUT=runs/b13_check bash run_ablation.sh train --config configs/ablation/pilot.yaml --group algorithm
+# 正式全组，包含基线和三个方向的独立对照
+mkdir -p runs
+nohup bash run_ablation.sh train > runs/b13.log 2>&1 &
+tail -f runs/b13.log
+```
+
+也可按组顺序执行以下命令。每组自动补 frozen、ppo，已完成的同配置实验复用结果。单次只启动一个写同目录的进程。再次执行原命令自动从每组最近一次更新续跑。更改训练参数、源权重或代码后换 OUT。SOURCE 指向含 seed_901 等子目录的根目录。
+
+```bash
+bash run_ablation.sh train --group algorithm
+bash run_ablation.sh train --group stability
+bash run_ablation.sh train --group history
+bash run_ablation.sh train --group scale
+bash run_ablation.sh compare
+```
+
+## 设计
+
+|变量|相对 ppo 的单项改变|
+|---|---|
+|frozen|原始 C07，零更新，作为继续训练的收益基线|
+|ppo|标准裁剪 PPO，4 轮、2048 小批、clip 0.2|
+|a2c|同步 Advantage Actor-Critic，共用 GAE，单次全批梯度，无策略比值裁剪|
+|low_lr|Actor 学习率降至三分之一|
+|anchor|仅对历史课程样本约束动作与冻结 C07 一致|
+|equilibrium|对零误差、静止、水平姿态时的归一化指令加零点惩罚|
+|rollback|连续两次验证无综合改善，恢复最佳网络和优化器，Actor 学习率减半|
+|lag|叠加 100 ms 前的三维视觉误差，增量线性分支零初始化|
+|delta|叠加 100 ms 误差差分除以时间，截断至 ±5，分支与 lag 等参数量|
+|ema|对深度误差做因果指数平滑，当前值权重 0.35|
+|scale|只扩大 C08 训练检测框整回合偏差范围至 ±20%，保留原逐帧噪声|
+|consistency|仅在 C08 训练上模拟框宽高再乘 0.9 和 1.1，约束两路动作接近原观测动作|
+
+时序特征来自现有 13 维观测的前三维，按回合清空，首帧复制填充。大空间测试使用其已有输入限幅。没有额外目标真值进入 Actor。尺度一致性可能损害真实距离变化响应，需检查正常框性能。以上各组独立初始化，不串联。需要单独跑指定组时使用 --arms frozen ppo a2c 等。若需重现更长预算的退化趋势，另用 OUT=runs/b13_120 bash run_ablation.sh train --updates 120 --group stability。
+
+## 指标与模型
+
+默认每个非冻结组每种子 30 次更新、每次 256×300 个控制步，合计 2304000 个样本。PPO 和 A2C 的环境交互次数相同，梯度更新次数不同。A2C 复用学习率，首次对比仅作为起点。每 5 次及零更新时验证。历史课程相对本组第零步最大下降不得超过 10 个百分点，优先保留满足此项的模型，再按八课平均成功率、均方误差排序。best.pt 允许选择零更新。last.pt 为最终部署状态，回滚组记录回滚后模型。validation.csv 记录回滚前指标。state.pt 供原命令恢复。
+
+- summary.csv 按种子、组、best/last 汇总独立测试种子 99211203 的结果，heldout.csv 保留各课程成绩。验证种子为 99100001。每课 64 个环境，前 3 秒不计分，再评 9 秒。
+- 各组 train.csv 包括 reward、value_mse、explained_variance、更新后近似 KL、梯度步数及相对 C07 的动作变化。
+- 各组 validation.csv 保留每关通过率、退出率、有效时刻有符号位置误差 dx/dy/dz（自身减参考，NED）、零状态四通道动作、回滚记录。
+- compare 生成 paired.csv。差值均为实验组减基线。成功率单位为百分点，RMSE 单位为米。heldout 按课程配对，外部评估按评估种子、场景与回合编号配对。无有效 RMSE 的回合不计误差差值，使用 n_rmse 检查覆盖。按训练种子分别报告，禁止把重复评估视作独立训练种子。
+
+## 外部验证
+
+建议先比较 last，再比较 best，确认收益来自学习还是提前选模。按已完成组调整 ARMS 与 SEEDS。默认所有组及三个种子。脚本按模型逐个调用原评估器，可中断续跑。pilot 为每个模型 144 回合的大空间小样本，wide 为完整 6×6 配对实验。另支持 long、stress。
+
+```bash
+export ARMS="frozen ppo a2c"
+export SEEDS="901 902 903"
+bash run_ablation.sh near
+bash run_ablation.sh pilot
+CHECKPOINT=best bash run_ablation.sh pilot
+bash run_ablation.sh compare
+python -m follow.render runs/b13/bench/pilot/seed_901/ppo/last --tasks tour_clean tour_large
+```
+
+注意旧版 follow.train 不会恢复时序特征，Batch13 权重请通过本版评估入口使用。旧评估目录含源码指纹，跨版本重新评估请另选新目录。
+
+---
 # Batch12 大范围单目跟拍仿真
 
 沿用 Batch11 的 13 维策略输入、4 维 CTBR、50 Hz 控制及 1 kHz 物理积分。新增 C09–C16 和独立配对评估。以下命令在 experiment/filming-t01-t08 的仓库根目录运行。旧版命令仍见本文下半部分。
