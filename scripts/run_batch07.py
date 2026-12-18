@@ -16,7 +16,7 @@ def load(p):
     return torch.load(p, map_location="cpu", weights_only=True)
 
 
-def train(a, folder, arm, seed, tasks, c, tick):
+def train(a, folder, arm, seed, tasks, c, tick, factory=None):
     folder.mkdir(exist_ok=True)
     torch.manual_seed(seed)
     m = Policy("scratch").to(a.device)
@@ -53,7 +53,7 @@ def train(a, folder, arm, seed, tasks, c, tick):
         slots = curriculum(tasks, arm, stage)
         key = 7000000 + seed * 10000 + i
         torch.manual_seed(key)
-        env = (HoldCourses if a.task == "hold" else Filming)(
+        env = (factory or (HoldCourses if a.task == "hold" else Filming))(
             a.envs, a.device, key, c["h"], slots
         )
         batch, r, f = collect(env, m, c["h"])
@@ -76,7 +76,7 @@ def train(a, folder, arm, seed, tasks, c, tick):
 
 
 @torch.no_grad()
-def film_panel(models, case, seed, n, h, d, folder):
+def film_panel(models, case, seed, n, h, d, folder, *, observer=None, sensor=None):
     rows = []
     count = len(models)
     e = Filming(n * count, d, seed, h, (min(case, 4),), case == 5)
@@ -91,6 +91,8 @@ def film_panel(models, case, seed, n, h, d, folder):
     trace = []
     obs = e.observe()
     for t in range(h):
+        if sensor is not None:
+            obs = sensor(e, obs)
         action = torch.cat(
             [m(part).tanh() for m, part in zip(models.values(), obs.chunk(count))]
         )
@@ -129,6 +131,8 @@ def film_panel(models, case, seed, n, h, d, folder):
         p, center, exit_flag, dist = x.unbind(2)
         valid = exit_flag == 0
         good = valid & (p < 0.30) & (center > 0)
+        if observer is not None:
+            observer(k, x.cpu().numpy())
         window = good[min(250, h // 3) :]
         fraction = window.float().mean(0)
         rows.append(

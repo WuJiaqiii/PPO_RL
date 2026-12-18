@@ -91,6 +91,8 @@ def evaluate(models, case, seed, n, h, d, output=None, observer=None):
         raise ValueError("R12 requires 30 s")
     requested = case
     extra_drift = case in (11, 13, 14, 15, 16, 17, 18)
+    if requested == 19:  # R09 without the constant term, retain gust and paired draws
+        case = 9
     if extra_drift:
         case = 9
         extra_gen = torch.Generator(device=d).manual_seed(seed + 70000)
@@ -142,7 +144,7 @@ def evaluate(models, case, seed, n, h, d, output=None, observer=None):
                 b.reset(torch.ones_like(z[:, 0], dtype=torch.bool), z)
             acts.append(m(b.pack(z)).tanh())
         a = torch.cat(acts)
-        mag = 0.2 if requested != 18 and case in (1, 7, 8, 9, 10) else 0.0
+        mag = 0.2 if requested not in (18, 19) and case in (1, 7, 8, 9, 10) else 0.0
         if case == 2:
             mag = 0.2 * math.sin(2 * math.pi * t / 150)
         if case == 3:
