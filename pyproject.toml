@@ -7,7 +7,7 @@ name = "ppo-filming"
 version = "10.0.0"
 description = "Low-speed visual filming simulations, PPO and offline playback"
 requires-python = ">=3.10"
-dependencies = ["torch>=2.1", "numpy>=1.23", "matplotlib>=3.7", "Pillow>=9"]
+dependencies = ["PyYAML>=6", "torch>=2.1", "numpy>=1.23", "matplotlib>=3.7", "Pillow>=9"]
 
 [tool.setuptools]
 packages = ["follow"]

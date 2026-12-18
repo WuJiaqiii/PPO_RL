@@ -1,0 +1,3 @@
+extends: C03_static_follow.yaml
+name: C04
+routes: [line]

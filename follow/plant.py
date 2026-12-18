@@ -96,7 +96,7 @@ class Hold(Plant):
         self.reset(torch.ones(n, dtype=torch.bool, device=device))
 
     def reset(self, mask):
-        s = 0.55
+        s = getattr(self, "initial_scale", 0.55)
         r = (2 * torch.rand(self.n, 11, generator=self.gen, device=self.device) - 1) * s
         u = self.u
         for k, val in dict(
@@ -134,7 +134,7 @@ class Hold(Plant):
         self.integrate(a.clamp(-1, 1), self.dt)
         self.age += 1
         o = self.observe()
-        p, v, r = [t.square().sum(1) for t in o[:, :9].chunk(3, 1)]
+        p, v, r = [t.square().sum(1) for t in Hold.observe(self)[:, :9].chunk(3, 1)]
         bad = (
             (p > 4)
             | (v > 4)

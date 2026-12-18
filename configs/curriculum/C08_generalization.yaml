@@ -1,0 +1,4 @@
+extends: C07_disturbance.yaml
+name: C08
+routes: [still, line, sine, circle, eight]
+speed: [0.7, 1.25]

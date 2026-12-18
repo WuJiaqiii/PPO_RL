@@ -177,10 +177,24 @@ def main():
     p.add_argument("--calibration", type=Path)
     for name in ("temporal", "smoke", "resume"):
         p.add_argument("--" + name, action="store_true")
-    a = p.parse_args()
+    from .config import options, integer
+
+    a = options(
+        p,
+        dict(
+            tasks=lambda v: isinstance(v, list) and v and all(x in TASKS for x in v),
+            seeds=lambda v: isinstance(v, list) and v and all(integer(x) for x in v),
+            n=integer,
+            temporal=lambda v: type(v) == bool,
+        ),
+    )
     if a.smoke:
         a.n, a.seeds = 4, [160001]
-    if a.n < 1 or any(len(set(v)) != len(v) for v in [a.weights, a.tasks, a.seeds]):
+    if (
+        a.n < 1
+        or min(a.seeds) < 1
+        or any(len(set(v)) != len(v) for v in [a.weights, a.tasks, a.seeds])
+    ):
         p.error("Invalid n or duplicate jobs")
     torch.set_num_threads(1)
     gain = load_gain(a.calibration).to(a.device) if a.calibration else None
@@ -211,9 +225,10 @@ def main():
     total = len(a.weights) * len(a.seeds)
     for i, path in enumerate(a.weights):
         m = Policy("scratch")
-        m.load_state_dict(
-            torch.load(path, map_location="cpu", weights_only=True)["model"]
-        )
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+        if checkpoint.get("smoke") and not a.smoke:
+            p.error("Smoke checkpoint requires --smoke")
+        m.load_state_dict(checkpoint["model"])
         m.to(a.device).eval()
         for s, seed in enumerate(a.seeds):
             folder = a.out / f"model{i}" / str(seed)

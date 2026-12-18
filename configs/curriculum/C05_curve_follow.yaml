@@ -1,0 +1,3 @@
+extends: C04_linear_follow.yaml
+name: C05
+routes: [sine, circle]

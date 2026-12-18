@@ -295,6 +295,48 @@ def video(x, folder, task, slot, smoke, fps, views):
         f.with_suffix(".tmp.mp4").replace(f)
 
 
+def retention(path):
+    import csv
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    with path.open() as f:
+        rows = list(csv.DictReader(f))
+    if not rows:
+        return
+    levels = sorted({r["course"] for r in rows})
+    tests = sorted({r["test"] for r in rows})
+    values = np.full((len(levels), len(tests)), np.nan)
+    labels = {}
+    for r in rows:
+        values[levels.index(r["course"]), tests.index(r["test"])] = float(r["success"])
+        labels[r["course"]] = r["step"]
+    fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
+    im = ax.imshow(values, cmap="Blues", vmin=0, vmax=1, aspect="auto")
+    ax.set_xticks(range(len(tests)), tests)
+    ax.set_yticks(range(len(levels)), [k + " / " + labels[k] for k in levels])
+    ax.set(
+        xlabel="Validation course",
+        ylabel="Training course / update",
+        title="Retention | latest validation per course",
+    )
+    for (i, j), value in np.ndenumerate(values):
+        if np.isfinite(value):
+            ax.text(
+                j,
+                i,
+                f"{value:.0%}",
+                ha="center",
+                va="center",
+                color="white" if value > 0.55 else NAVY,
+            )
+    fig.colorbar(im, ax=ax)
+    fig.savefig(path.with_suffix(".png"), dpi=160)
+    plt.close(fig)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("root", type=Path)
@@ -303,7 +345,20 @@ def main():
     p.add_argument("--fps", type=int, choices=[5, 10, 25, 50], default=25)
     p.add_argument("--all-runs", action="store_true")
     p.add_argument("--tasks", nargs="+")
-    a = p.parse_args()
+    from .config import options
+
+    a = options(
+        p,
+        dict(
+            trace=lambda v: v in ("first", "median", "worst"),
+            video=lambda v: v in ("dashboard", "none", "all"),
+            fps=lambda v: type(v) == int and v in (5, 10, 25, 50),
+            all_runs=lambda v: type(v) == bool,
+        ),
+    )
+    matrices = list(a.root.rglob("retention.csv"))
+    for file in matrices:
+        retention(file)
     paths = sorted(a.root.rglob(a.trace + ".npz"))
     seen = set()
     for path in paths:
@@ -327,7 +382,7 @@ def main():
                     a.fps,
                     a.video == "all",
                 )
-    if not seen:
+    if not seen and not matrices:
         p.error("No matching traces")
 
 

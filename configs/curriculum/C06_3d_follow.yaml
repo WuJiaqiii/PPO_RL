@@ -1,0 +1,5 @@
+extends: C05_curve_follow.yaml
+name: C06
+routes: [eight]
+training: {min_updates: 30, max_updates: 120}
+promotion: {tolerance_m: 0.40, rmse_m: 0.30}

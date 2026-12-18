@@ -109,7 +109,9 @@ class Filming(Hold):
                 self.n // self.copies, device=self.device, generator=self.rng
             ).repeat(self.copies)
             self.wind = 0.94 * self.wind + 0.1 * (2 * noise - 1)
-            self.u.vel[:, 1] += self.dt * self.wind.clamp(-0.4, 0.4)
+            self.u.vel[:, 1] += (
+                self.dt * self.wind.clamp(-0.4, 0.4) * getattr(self, "wind_mask", 1)
+            )
         # Use native plant and true safety checks. Actor observes only after measure.
         obs, bad, end = super().transition(a)
         bad = bad | (self.err > 2.0) | ~self.visible | (self.range < 1.0)

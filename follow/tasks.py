@@ -86,7 +86,9 @@ class Mission(Filming):
     def __init__(self, tasks, n, d, seed, smoke):
         super().__init__(n * len(tasks), d, seed, 10000, (0,))
         # Share first batch of initial states and phases across all tasks.
-        for name, v in vars(self.u).items():
+        initial = Filming(n, d, seed, 10000, (0,))
+        self.phase = initial.phase.repeat(len(tasks))
+        for name, v in vars(initial.u).items():
             setattr(self.u, name, v[:n].repeat((len(tasks),) + (1,) * (v.ndim - 1)))
         self.paths = [route(task, self.phase[:n], smoke) for task in tasks]
         self.horizon = max(map(len, self.paths))
