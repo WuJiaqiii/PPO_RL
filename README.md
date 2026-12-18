@@ -1,5 +1,7 @@
 # PPO RL 无人机仿真实验
 
+[Batch09 检测框尺寸偏差鲁棒性实验](docs/batch09_zh.md)
+
 [Batch08 跨任务复习、组合扰动与视觉敏感性实验](docs/batch08_zh.md)
 
 [Batch07 扰动泛化、课程保留和低速跟拍实验指南](docs/batch07_zh.md) · 支持 CUDA 训练、阶段交叉评估和断点续训。
