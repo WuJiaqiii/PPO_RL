@@ -1,0 +1,5 @@
+extends: C11_random.yaml
+name: C12
+bbox: {mode: episode, bias: 0.10, jitter: 0.02}
+large: {depth: [10, 50], size_px: 1, center_px: 2, warmup_s: 35, duration_s: 90}
+promotion: {tolerance_m: 4.0, rmse_m: 3.5}

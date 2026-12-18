@@ -1,0 +1,3 @@
+extends: large_scale.yaml
+n: 4
+seeds: [260001]

@@ -1,3 +1,73 @@
+# Batch12 大范围单目跟拍仿真
+
+沿用 Batch11 的 13 维策略输入、4 维 CTBR、50 Hz 控制及 1 kHz 物理积分。新增 C09–C16 和独立配对评估。以下命令在 experiment/filming-t01-t08 的仓库根目录运行。旧版命令仍见本文下半部分。
+
+## GPU 启动
+
+```bash
+git pull --ff-only
+python -m pip install -e .
+python -m unittest discover -s tests -v
+DEVICE=cpu TRAIN_DIR=runs/b12_smoke bash run_large.sh train --smoke
+mkdir -p runs
+nohup bash run_large.sh train > runs/b12.log 2>&1 &
+tail -f runs/b12.log
+```
+
+默认 TRAIN_DIR=runs/b12，从反馈初始化开始，依次运行三个种子 901–903。每次启动自动检查清单并接续。每个目录只能有一个写入进程。追加训练用同一条命令加 --extra-updates 30。--smoke 只检验管线，绕过晋级阈值。已有 Batch11 训练建议先保留原工作树，跨版本用 --init 导入权重，勿直接恢复旧优化器或复用旧目录。
+
+```bash
+# 可选，旧版 C08 单种子迁移。再次启动时保持 --init 和 --start-level 不变
+TRAIN_DIR=runs/b12_901 bash run_large.sh train --seeds 901 --start-level C09 --init runs/b11/seed_901/C08/passed.pt
+TRAIN_DIR=runs/b12_901 SEEDS=901 OUT=runs/b12_eval901 bash run_large.sh eval
+```
+
+## 课程和空间配置
+
+[课程表](configs/training/large_scale.yaml) 引用 [边界与限制](configs/environment/large_3000m.yaml) 和 [相机](configs/camera/filming.yaml)。C01–08 沿用旧条件。C09 起采用 3000 × 3000 × 300 m 的无障碍 NED 空间，参考机位起始高度 20–150 m。机体与目标均受边界限制。速度上限 8 m/s，最小间距 2 m，最大机位误差 130 m。倾角保护沿用旧版。目标水平固定在参考机位沿世界 +X 方向的指定距离，弯道时不保证处于航向正后方。
+
+|课程|初始光轴深度 m|跟拍间距 m|路线与参数|完整路线时长 s|
+|---|---:|---:|---|---:|
+|C09|5–10|5|静止|30|
+|C10|10–20|8|静止|45|
+|C11|5–30|10|静止或直线|60|
+|C12|10–50|10|引入尺度、框中心及宽高噪声|90|
+|C13|10–50|10|直线 1–1.5 m/s|180|
+|C14|10–50|10|正弦或半径 45 m 的圆周|240|
+|C15|10–50|10|三维八字、横向风扰动|360|
+|C16|10–50|10|连续空间曲线，纵向覆盖 900–1500 m|600|
+
+cruise 是曲线参数推进速度，实际三维速度随路线变化。深度与欧氏距离有侧向偏差。起点在地图西侧随机化。每回合目标初始可见，固定已知 0.30 m 方形目标，1920×1080、焦距 960 px。理想投影宽度不足 2 px 或离开画面时终止。大场景策略使用测量框及本机状态，按本机速度和起步时间限制误差输入，评分仍用真实完整误差。奖励考虑距离进展、位置误差、姿态、动作和退出惩罚。
+
+训练使用 6 秒片段。大场景样本约 40% 从初始距离起步，约 60% 在路线随机时刻附近重新初始化。每五次更新验证一次，大场景从各关配置的初态开始，预留 8–35 秒稳定时间，再考核 12 秒。提前退出时按两倍该课容差计入后续 RMSE。C09–16 课程容差 0.75–7 m，主要用于晋级。完整任务表现通过下面独立测试判断。不得把训练片段、晋级成绩当成完整长航程结果。
+
+## 独立评估与可视化
+
+```bash
+# 三种子通过 C16 后
+bash run_large.sh eval
+bash run_large.sh long
+bash run_large.sh stress
+python -m follow.render runs/b12
+python -m follow.render runs/b12_eval --tasks tour_clean tour_combined --fps 10
+python -m follow.render runs/b12_long --trace worst --video dashboard --fps 10
+# 用新权重复测原 T01–T08
+LEVEL=C16 WEIGHT_DIR="$PWD/runs/b12" OUT=runs/b12_retention bash run.sh
+# 旧版单模型在新环境的 144 回合预检
+python -m follow.survey --config configs/evaluation/pilot.yaml --device cuda --weights runs/b09/clean_901/stage4.pt --out runs/b12_pilot
+```
+
+|命令|配置|组合和时长|三模型回合数|
+|---|---|---|---:|
+|eval|large_scale.yaml|6 路线 × 6 视觉条件，180 s|5184|
+|long|long.yaml|tour × 6 视觉条件，600 s|864|
+|stress|stress.yaml|直线及 tour × 6 条件，50–100 m、3–5 m/s，180 s|1728|
+
+测试使用独立种子 260001–260003，每组 16 条。静止、直线、正弦、圆周、三维八字、连续空间曲线分别配正常、缩小 10%、放大 10%、像素抖动、周期 30 s 的 ±10% 尺度漂移、缩小加像素抖动。抖动对中心和宽高分别加入标准差 2 px 和 1 px 的截断正态噪声。所有组都保留同源风扰动。按 model、seed、route、slot 配对比较。评估按模型和种子断点接续，改配置请换 OUT。
+
+summary.csv 按模型、路线和扰动汇总。episodes.csv 保留逐回合数据。complete 表示完整飞完。success 要求全程未退出，且去除前 40 秒（stress 为 80 秒）后，至少 90% 的时间机位误差小于 3 m、画面中心偏差小于 0.1。score 是对应占比，score_1m 是更严格的占比。退出后计失败。rmse_m 和 range_mae_m 仅统计计分窗口内的有效轨迹，n_scored 为有对应有效样本的回合数。first_good_s 为首次进入容差区的时间，未进入时留空。longest_s 为全回合最长连续达标时间。默认保存首条、中位和最差样本。视频为归一化框的合成示意，非实景。新增相对误差和像素宽度曲线。可用 --video none 仅绘图。
+
+---
 # Batch11 单目低速跟拍 | C01–C08 训练与 T01–T08 评估
 
 ## 新版快速启动

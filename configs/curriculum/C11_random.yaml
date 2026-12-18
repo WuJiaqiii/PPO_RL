@@ -1,0 +1,5 @@
+extends: C10_medium.yaml
+name: C11
+routes: [still, line]
+large: {depth: [5, 30], follow_m: 10, warmup_s: 20, duration_s: 60}
+promotion: {tolerance_m: 3.5, rmse_m: 3.0}

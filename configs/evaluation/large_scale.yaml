@@ -1,0 +1,13 @@
+training: ../training/large_scale.yaml
+routes: [still, line, sine, circle, eight, tour]
+profiles: [clean, small, large, jitter, drift, combined]
+seeds: [260001, 260002, 260003]
+n: 16
+duration_s: 180
+warmup_s: 40
+depth: [10, 50]
+follow_m: 10
+cruise: [1.5, 2.5]
+tolerance_m: 3
+size_px: 1
+center_px: 2

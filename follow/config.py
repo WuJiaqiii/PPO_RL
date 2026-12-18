@@ -30,6 +30,11 @@ def load(path, chain=()):
     data = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
     if not isinstance(data, dict):
         raise ValueError(f"Expected mapping: {path}")
+    if isinstance(data.get("training"), str):
+        data["training"] = str((path.parent / data["training"]).resolve())
+    for k in ("world", "camera"):
+        if isinstance(data.get(k), str):
+            data[k] = load(path.parent / data[k], chain + (path,))
     if "courses" in data:
         if not isinstance(data["courses"], list):
             raise ValueError("Expected course paths")
@@ -70,15 +75,18 @@ def options(parser, validators):
     return parser.parse_args()
 
 
-ROUTES = ("still", "line", "sine", "circle", "eight")
+ROUTES = ("still", "line", "sine", "circle", "eight", "tour")
 
 
 def validate(c):
     mode = c.get("mode")
     check(mode in ("sequential", "replay", "mixed"), "mode")
+    if "world" in c:
+        check(mode != "mixed", "world mode")
+        validate_world(c["world"])
     fields = "envs seeds horizon epochs batch actor_lr critic_lr mode "
     check(
-        set(c)
+        set(c) - {"world"}
         == set(
             (
                 fields + ("updates arms" if mode == "mixed" else "courses validation")
@@ -125,8 +133,16 @@ def validate(c):
     check(c["courses"] and c["envs"] >= 2, "courses or envs")
     for i, a in enumerate(c["courses"], 1):
         name = f"C{i:02}"
+        wide = "world" in c and i > 8
+        check(("large" in a) == wide and (wide or "tour" not in a["routes"]), name)
+        if wide:
+            validate_large(a["large"], c["world"])
+            check(
+                a["sensor"] == "camera" and a["speed"] == [1, 1],
+                name + " camera/cruise",
+            )
         check(
-            set(a)
+            set(a) - {"large"}
             == set(
                 "name routes sensor initial speed wind bbox training promotion replay".split()
             )
@@ -169,10 +185,74 @@ def validate(c):
             set(p) == {"success_rate", "rmse_m", "tolerance_m", "consecutive"}
             and integer(p["consecutive"])
             and between(p["success_rate"], 0, 1)
-            and all(between(p[k], 0.001, 2) for k in ("rmse_m", "tolerance_m")),
+            and all(
+                between(p[k], 0.001, 15 if wide else 2)
+                for k in ("rmse_m", "tolerance_m")
+            ),
             name + " promotion",
         )
         check(
             (t["max_updates"] - 1) // v["every"] + 1 >= p["consecutive"],
             name + " validation count",
         )
+
+
+def interval(v, lo, hi):
+    return (
+        isinstance(v, list)
+        and len(v) == 2
+        and all(between(x, lo, hi) for x in v)
+        and v[0] <= v[1]
+    )
+
+
+def validate_world(w):
+    check(
+        set(w)
+        == set("bounds_m altitude_m speed_limit min_range max_error camera".split()),
+        "world",
+    )
+    b = w["bounds_m"]
+    check(
+        len(b) == 3
+        and all(between(x, 100, 10000) for x in b)
+        and interval(w["altitude_m"], 10, b[2] - 10),
+        "bounds",
+    )
+    check(
+        between(w["speed_limit"], 2, 15)
+        and between(w["min_range"], 1, 4)
+        and between(w["max_error"], 10, 500),
+        "limits",
+    )
+    cam = w["camera"]
+    check(
+        set(cam) == set("resolution focal_px target_m min_px".split())
+        and len(cam["resolution"]) == 2
+        and all(integer(x) for x in cam["resolution"])
+        and between(cam["target_m"], 0.05, 2)
+        and between(cam["focal_px"], 10, 5000)
+        and between(cam["min_px"], 0.1, 100),
+        "camera",
+    )
+
+
+def validate_large(a, w):
+    check(
+        set(a)
+        == set("depth follow_m cruise size_px center_px warmup_s duration_s".split()),
+        "large fields",
+    )
+    check(
+        interval(a["depth"], w["min_range"] + 0.1, w["max_error"])
+        and between(a["follow_m"], 5, 15)
+        and interval(a["cruise"], 0.1, 5),
+        "large distances",
+    )
+    check(
+        all(between(a[k], 0, 10) for k in ("size_px", "center_px"))
+        and integer(a["warmup_s"])
+        and integer(a["duration_s"])
+        and a["warmup_s"] < a["duration_s"] <= 600,
+        "large timing/noise",
+    )

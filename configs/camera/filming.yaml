@@ -1,0 +1,4 @@
+resolution: [1920, 1080]
+focal_px: 960
+target_m: 0.30
+min_px: 2

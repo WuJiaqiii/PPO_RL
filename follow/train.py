@@ -238,8 +238,10 @@ def main():
         else:
             c["validation"].update(every=1, n=3, steps=12, warmup=0, max_drop=1)
             for s in c["courses"]:
+                if "large" in s:
+                    s["large"].update(warmup_s=0, duration_s=0.24)
                 s["training"].update(min_updates=1, max_updates=1)
-                s["promotion"].update(consecutive=1, success_rate=0, rmse_m=2.0)
+                s["promotion"].update(consecutive=1, success_rate=0, rmse_m=1e6)
     torch.set_num_threads(1)
     cfg = dict(
         config=c,
@@ -254,7 +256,16 @@ def main():
         name: hashlib.sha256(
             Path(__file__).with_name(name + ".py").read_bytes()
         ).hexdigest()
-        for name in ("train", "plant", "scene", "camera", "ppo", "config", "curriculum")
+        for name in (
+            "train",
+            "plant",
+            "scene",
+            "camera",
+            "ppo",
+            "config",
+            "curriculum",
+            "large",
+        )
     }
     manifest = a.out / "manifest.json"
     if a.resume:

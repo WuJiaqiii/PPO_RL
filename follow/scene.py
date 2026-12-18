@@ -84,10 +84,16 @@ class Filming(Hold):
     def measure(self):
         # Only the synthetic sensor and scorer see world geometry.
         rel = self.ref - self.u.pos
-        d = rel[:, 0] + 2.0
+        d = rel[:, 0] + getattr(self, "gap", 2.0)
         z = d.clamp_min(0.01)
+        fx, fy, size = getattr(self, "projection", (0.5, 0.5, 0.3))
         self.box = torch.stack(
-            (0.5 + 0.5 * rel[:, 1] / z, 0.5 + 0.5 * rel[:, 2] / z, 0.15 / z, 0.15 / z),
+            (
+                0.5 + fx * rel[:, 1] / z,
+                0.5 + fy * rel[:, 2] / z,
+                fx * size / z,
+                fy * size / z,
+            ),
             1,
         )
         self.visible = (d > 0) & (
@@ -114,7 +120,12 @@ class Filming(Hold):
             )
         # Use native plant and true safety checks. Actor observes only after measure.
         obs, bad, end = super().transition(a)
-        bad = bad | (self.err > 2.0) | ~self.visible | (self.range < 1.0)
+        bad = (
+            bad
+            | (self.err > getattr(self, "error_limit", 2.0))
+            | ~self.visible
+            | (self.range < getattr(self, "near_limit", 1.0))
+        )
         dv = self.u.vel - (self.ref - old) / self.dt
         reward = (
             1

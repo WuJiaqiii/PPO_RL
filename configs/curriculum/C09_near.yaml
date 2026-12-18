@@ -1,0 +1,15 @@
+extends: C08_generalization.yaml
+name: C09
+routes: [still]
+wind: false
+speed: [1.0, 1.0]
+bbox: {mode: clean, bias: 0, jitter: 0}
+large:
+  depth: [5, 10]
+  follow_m: 5
+  cruise: [1, 1]
+  size_px: 0
+  center_px: 0
+  warmup_s: 8
+  duration_s: 30
+promotion: {success_rate: 0.85, tolerance_m: 0.75, rmse_m: 0.6}

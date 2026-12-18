@@ -1,0 +1,5 @@
+extends: C15_spatial.yaml
+name: C16
+routes: [tour]
+large: {cruise: [1.5, 2.5], duration_s: 600}
+training: {min_updates: 30, max_updates: 180}

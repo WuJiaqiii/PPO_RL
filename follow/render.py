@@ -16,7 +16,7 @@ GRAY = "#9bb5c9"
 BLUE = "#78b7ff"
 
 
-def plots(x, folder, task):
+def plots(x, folder, task, gap=2, tol=0.3, resolution=None):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -25,7 +25,7 @@ def plots(x, folder, task):
     t = (np.arange(len(x)) + 1) / HZ
     pos = x[:, 5:8]
     ref = x[:, 8:11]
-    goal = ref + [2, 0, 0]
+    goal = ref + [gap, 0, 0]
 
     def finish(fig, name):
         fig.savefig(folder / (name + ".png"), dpi=140, bbox_inches="tight")
@@ -69,9 +69,9 @@ def plots(x, folder, task):
         "Position error (cm)",
         100 * np.column_stack((pos - ref, x[:, 0])),
         ["N", "E", "D", "Norm"],
-        30,
+        100 * tol,
     )
-    curve("distance", "Subject range (m)", x[:, 2], ["Range"], 2)
+    curve("distance", "Subject range (m)", x[:, 2], ["Range"], gap)
     curve(
         "attitude",
         "Body attitude (deg)",
@@ -90,6 +90,14 @@ def plots(x, folder, task):
     axes[1].legend(["Width", "Height", "True side"])
     axes[1].set_xlabel("Time (s)")
     finish(fig, "bbox_history")
+    if resolution is not None:
+        curve(
+            "box_pixels",
+            "Width (px)",
+            x[:, [13, 17]] * resolution[0],
+            ["True", "Measured"],
+        )
+        curve("relative", "Local camera error (m)", pos - ref, ["N", "E", "D"])
 
 
 @lru_cache(None)
@@ -101,7 +109,7 @@ def label(d, xy, s, size=16, color=WHITE):
     d.text(xy, s, font=font(size), fill=color)
 
 
-def canvas(x, task, smoke, slot):
+def canvas(x, task, smoke, slot, gap, tol, warm):
     im = Image.new("RGB", (1280, 720), NAVY)
     d = ImageDraw.Draw(im)
     label(d, (24, 15), task + "   /   SIMULATED FILMING", 23)
@@ -111,7 +119,7 @@ def canvas(x, task, smoke, slot):
     # Oblique projection of NED tracks, orthographic with one common scale.
     pos = x[:, 5:8]
     ref = x[:, 8:11]
-    goal = ref + [2, 0, 0]
+    goal = ref + [gap, 0, 0]
     M = np.array([[0.9, -0.24], [0.42, 0.5], [0, 0.9]])
     cloud = np.vstack((pos, goal, ref)) @ M
     scale = min(695, *(np.array([680, 286]) / np.maximum(np.ptp(cloud, axis=0), 0.5)))
@@ -123,10 +131,17 @@ def canvas(x, task, smoke, slot):
     wp = [project(a) for a in (pos, ref, goal)]
     grid_layer = Image.new("RGB", (800, 350), "#102339")
     g = ImageDraw.Draw(grid_layer)
-    step = 1 if scale > 60 else 2
-    for a in range(-30, 31, step):
-        for endpoints in [((a, -40, -10), (a, 40, -10)), ((-40, a, -10), (40, a, -10))]:
-            g.line([tuple(project(v) - [0, 121]) for v in endpoints], fill="#1a3149")
+    step = max(1, int(40 / scale))
+    anchor = ref[len(x) // 2]
+    for a in range(-25, 26):
+        for endpoints in [((a, -30, 0), (a, 30, 0)), ((-30, a, 0), (30, a, 0))]:
+            g.line(
+                [
+                    tuple(project(anchor + np.asarray(v) * step) - [0, 121])
+                    for v in endpoints
+                ],
+                fill="#1a3149",
+            )
     im.paste(grid_layer, (0, 121))
     label(d, (580, 76), f"GRID   {step} m    /    NED", 14, GRAY)
     for path in wp[1:]:
@@ -139,15 +154,19 @@ def canvas(x, task, smoke, slot):
         label(d, (24 + j * 157, 508), name, 15, color)
     # Static chart grid only; the trace advances with playback.
     label(d, (22, 557), "POSITION ERROR   /   cm", 15, GRAY)
-    maxcm = max(50, float(x[:, 0].max() * 105))
+    maxcm = max(50, 120 * tol, float(x[:, 0].max() * 105))
 
     def y(v):
         return 682 - 90 * v / maxcm
 
-    d.line((22, y(30), 994, y(30)), fill="#a56256", width=2)
-    label(d, (999, y(30) - 9), "30", 13, AMBER)
+    d.line((22, y(100 * tol), 994, y(100 * tol)), fill="#a56256", width=2)
+    label(d, (999, y(100 * tol) - 9), f"{100*tol:g}", 13, AMBER)
     d.line((22, 683, 994, 683), fill=GRAY)
-    phases = list(spans(task, smoke))
+    phases = (
+        list(spans(task, smoke))
+        if warm is None
+        else [(0, warm, "settling"), (warm, len(x), "scoring")]
+    )
     for a, b, k in phases:
         if a >= len(x):
             continue
@@ -182,6 +201,7 @@ def draw_camera(d, row):
 
     d.rectangle(rect(w, h), fill="#e66b34", outline="#fff5df", width=2)
     d.rectangle(rect(w * 0.48, h * 0.48), fill="#ffcf82")
+    u, v = 800 + 480 * row[15], 64 + 480 * row[16]
     d.rectangle(rect(*row[17:19]), outline="#003550", width=2)
     d.line((1032, 304, 1048, 304), fill=WHITE)
     d.line((1040, 296, 1040, 312), fill=WHITE)
@@ -189,10 +209,10 @@ def draw_camera(d, row):
     label(d, (817, 78), "SYNTHETIC   /   camera + box", 14)
 
 
-def video(x, folder, task, slot, smoke, fps, views):
+def video(x, folder, task, slot, smoke, fps, views, gap=2, tol=0.3, warm=None):
     if not shutil.which("ffmpeg"):
         raise RuntimeError("Install ffmpeg with libx264")
-    base, wp, grid, phases = canvas(x, task, smoke, slot)
+    base, wp, grid, phases = canvas(x, task, smoke, slot, gap, tol, warm)
     command = [
         "ffmpeg",
         "-loglevel",
@@ -280,7 +300,7 @@ def video(x, folder, task, slot, smoke, fps, views):
             status = (
                 "EXIT"
                 if row[4]
-                else ("IN BAND" if row[0] < 0.3 and row[1] < 0.1 else "OUT OF BAND")
+                else ("IN BAND" if row[0] < tol and row[1] < 0.1 else "OUT OF BAND")
             )
             label(d, (1050, 650), status, 18, TEAL if status == "IN BAND" else AMBER)
             if frame == 0 or frame == len(x) * fps // HZ // 2:
@@ -371,7 +391,10 @@ def main():
             folder = path.parent / a.trace
             folder.mkdir(exist_ok=True)
             print("Rendering", folder, flush=True)
-            plots(x, folder, task)
+            gap = float(data.get("gap", 2))
+            tol = float(data.get("tol", 0.3))
+            warm = int(data["warm"]) if "warm" in data else None
+            plots(x, folder, task, gap, tol, data.get("resolution"))
             if a.video != "none":
                 video(
                     x,
@@ -381,6 +404,9 @@ def main():
                     bool(data["smoke"]),
                     a.fps,
                     a.video == "all",
+                    gap,
+                    tol,
+                    warm,
                 )
     if not seen and not matrices:
         p.error("No matching traces")

@@ -96,11 +96,32 @@ def sample(c, i, ratio, device, key):
             device=device,
             generator=torch.Generator(device=device).manual_seed(key + 33000),
         )
+    if "world" in c and i >= 8:
+        from .large import Wide
+
+        return Wide(
+            c["courses"][: i + 1],
+            ids,
+            device,
+            key,
+            c["horizon"],
+            c["world"],
+            windows=True,
+        )
     return Lessons(c["courses"][: i + 1], ids, device, key, c["horizon"])
 
 
 @torch.no_grad()
 def validate_courses(model, c, i, device):
+    if "world" in c:
+        base = dict(c, courses=c["courses"][:8])
+        del base["world"]
+        stats = validate_courses(model, base, min(i, 7), device)
+        if i >= 8:
+            from .large import validate_wide
+
+            stats.update(validate_wide(model, c, i, device))
+        return stats
     v = c["validation"]
     n = v["n"]
     courses = c["courses"][: i + 1]

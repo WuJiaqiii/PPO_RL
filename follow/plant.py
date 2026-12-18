@@ -136,8 +136,8 @@ class Hold(Plant):
         o = self.observe()
         p, v, r = [t.square().sum(1) for t in Hold.observe(self)[:, :9].chunk(3, 1)]
         bad = (
-            (p > 4)
-            | (v > 4)
+            (p > getattr(self, "max_error_sq", 4))
+            | (v > getattr(self, "max_speed_sq", 4))
             | (self.u.rot[:, 2, 2] < 0.866)
             | (self.u.rot[:, 0, 0] < 0.7)
         )
