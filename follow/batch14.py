@@ -83,6 +83,22 @@ def stage(c, tag, step):
     raise ValueError("Beyond schedule")
 
 
+def compatible(saved, current):
+    """Permit only the pinned d6943bc -> raw-feature hotfix transition."""
+    if saved == current:
+        return True
+    path = Path(__file__).resolve().parents[1] / "configs/ablation/b14_resume.json"
+    if not path.is_file():
+        return False
+    patch = json.loads(path.read_text())
+    code = saved.get("code", {})
+    for name, pair in patch.items():
+        if code.get(name) != pair["before"] or current["code"].get(name) != pair["after"]:
+            return False
+    expected = {**code, **{name: pair["after"] for name, pair in patch.items()}}
+    return dict(saved, code=expected) == current
+
+
 def start_model(tag, seed, init):
     torch.manual_seed(seed)
     if tag.startswith("F"):
@@ -150,7 +166,7 @@ def run(folder, tag, seed, source, c, courses, device, choice, signature):
 
     if statefile.exists():
         state = torch.load(statefile, map_location="cpu", weights_only=True)
-        if state["signature"] != signature:
+        if not compatible(state["signature"], signature):
             raise ValueError(f"{folder}: incompatible run, change OUT")
         resume(state["current"])
         if tag == "F4":
@@ -403,7 +419,7 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     meta = root / "manifest.json"
     if meta.exists():
-        if json.loads(meta.read_text()) != sig:
+        if not compatible(json.loads(meta.read_text()), sig):
             p.error("Code/config mismatch. Use new OUT")
     elif any(root.iterdir()):
         p.error("Nonempty output without Batch14 manifest")

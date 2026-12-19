@@ -145,7 +145,8 @@ def measure(m, c, courses, device, key):
     tol = torch.tensor([a["promotion"]["tolerance_m"] for a in courses], device=device)[
         ids
     ]
-    hist = History(m.feature)
+    # Plain Policy (Batch14 F0-F6) takes the unmodified 13-D observation.
+    hist = History(getattr(m, "feature", "raw"))
     obs = e.observe()
     dead = torch.zeros_like(ids, dtype=torch.bool)
     hits = torch.zeros_like(ids)

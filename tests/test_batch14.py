@@ -20,6 +20,34 @@ class Batch14(unittest.TestCase):
             model=Policy("feedback").state_dict(), course="C07", smoke=False
         )
 
+    def test_real_validation_of_f_models(self):
+        from follow.ablate import measure
+
+        cfg = load("configs/ablation/b14_check.yaml")
+        courses = load("configs/training/curriculum.yaml")["courses"]
+        for tag in GROUPS["F"]:
+            with self.subTest(tag=tag):
+                model = start_model(tag, 901, None)
+                actual = measure(model, cfg, courses, "cpu", 99100001)
+                restored = restore(dict(model=model.state_dict()))
+                self.assertEqual(actual, measure(restored, cfg, courses, "cpu", 99100001))
+                self.assertEqual(len(actual), 8)
+
+    def test_resume_allowlist(self):
+        from follow.batch14 import compatible
+
+        patch = json.loads(Path("configs/ablation/b14_resume.json").read_text())
+        old = {name: pair["before"] for name, pair in patch.items()}
+        new = {name: pair["after"] for name, pair in patch.items()}
+        saved = dict(code=old, device="cuda", tag="R7")
+        current = dict(saved, code=new)
+        self.assertTrue(compatible(saved, current))
+        self.assertTrue(compatible(current, current))
+        self.assertFalse(compatible(saved, dict(current, tag="R1")))
+        self.assertFalse(compatible(saved, dict(current, device="cpu")))
+        self.assertFalse(compatible(saved, dict(current, code=dict(new, other="x"))))
+        self.assertFalse(compatible(saved, dict(current, code={**new, "ablate.py": "x"})))
+
     def test_budget(self):
         check(self.c)
         self.assertEqual(
