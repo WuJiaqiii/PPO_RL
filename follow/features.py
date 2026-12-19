@@ -49,8 +49,24 @@ class Temporal(Policy):
         return super().value(o[:, :13], priv)
 
 
+class Residual(Temporal):
+    """An independent zero-output correction to a fixed C07 mean policy."""
+
+    def __init__(self):
+        super().__init__("raw")
+        self.linear.requires_grad_(False)
+        self.actor.requires_grad_(False)
+        self.logstd.requires_grad_(False)
+        self.residual = nn.Sequential(nn.Linear(13, 64), nn.Tanh(), nn.Linear(64, 4))
+        nn.init.zeros_(self.residual[-1].weight)
+        nn.init.zeros_(self.residual[-1].bias)
+
+    def forward(self, o):
+        return super().forward(o) + self.residual(o)
+
+
 def restore(ck):
-    model = Temporal(ck.get("feature", "raw"))
+    model = Residual() if ck.get("residual") else Temporal(ck.get("feature", "raw"))
     model.load_state_dict(ck["model"])
     return model
 

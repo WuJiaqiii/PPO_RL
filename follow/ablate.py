@@ -65,7 +65,7 @@ def optimize(m, ref, opt, batch, c, arm, history):
     for _ in range(1 if a2c else c["epochs"]):
         chunks = (
             [torch.arange(n, device=o.device)]
-            if a2c
+            if a2c or (c.get("ordered_full", False) and c["batch"] >= n)
             else torch.randperm(n, device=o.device).split(c["batch"])
         )
         for ix in chunks:

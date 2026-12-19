@@ -23,7 +23,11 @@ def main():
             raise ValueError(f"Duplicate key {key} {index}")
         groups[key][index] = (
             float(row[success]),
-            float(row["rmse_m"]) if row["rmse_m"] else None,
+            (
+                float(row.get("rmse_m", row.get("rmse")))
+                if row.get("rmse_m", row.get("rmse"))
+                else None
+            ),
         )
 
     for f in root.glob("seed_*/*/heldout.csv"):
@@ -51,7 +55,12 @@ def main():
                 add(key, (r["seed"], r["route"], r["profile"], r["slot"]), r, "success")
     out = []
     for (mode, seed, ck, arm), trial in sorted(groups.items()):
-        for baseline in ("frozen", "ppo"):
+        controls = {
+            "R": ("R0", "R1", "R2", "R7"),
+            "P": ("P0", "R0"),
+            "F": ("F0", "F1", "F2", "F5"),
+        }
+        for baseline in controls.get(arm[:1], ("frozen", "ppo")):
             other = groups.get((mode, seed, ck, baseline))
             if arm == baseline or not other:
                 continue
