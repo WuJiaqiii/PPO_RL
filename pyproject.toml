@@ -10,4 +10,4 @@ requires-python = ">=3.10"
 dependencies = ["PyYAML>=6", "torch>=2.1", "numpy>=1.23", "matplotlib>=3.7", "Pillow>=9"]
 
 [tool.setuptools]
-packages = ["follow", "follow.batch16"]
+packages = ["follow", "follow.batch16", "follow.batch17"]
