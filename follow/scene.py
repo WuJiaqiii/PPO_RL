@@ -59,6 +59,9 @@ class LongCampaign(Plant):
         )
         self.wind = torch.zeros_like(self.gap)
         self.rng = torch.Generator(device=device).manual_seed(seed + 6001)
+        self.center_sigma = c.get("center_sigma_px", 0.)
+        if self.center_sigma:
+            self.center_rng = torch.Generator(device=device).manual_seed(seed + 73511)
         self.pixel_rng = torch.Generator(device=device).manual_seed(seed + 61003)
         self.noise_px = torch.zeros(self.n, 4, device=device)
         self.matched = torch.arange(self.n, device=device) // n % 2 == 1
@@ -195,6 +198,11 @@ class LongCampaign(Plant):
         self.err = rel.norm(dim=1)
         self.visible &= self.box[:, 2] * self.res[0] >= self.min_pixels
         self.sensed = self.box
+        if self.center_sigma:
+            # Camera error does not change ground truth, visibility or scoring.
+            jitter = torch.randn(len(self.info), 2, device=self.device, generator=self.center_rng)
+            self.sensed = self.box.clone()
+            self.sensed[:, :2] += jitter.repeat(self.copies, 1) * self.center_sigma / self.res
 
     def observe(self):
         u = self.u
@@ -239,7 +247,7 @@ class LongCampaign(Plant):
         if not self.fleet:
             self.u.vel[:, 1] += self.dt * gust
         self.tick += 1
-        # Auxiliary critic channels only. The camera always gives exact boxes.
+        # Auxiliary critic channels only. Independent of camera jitter.
         self.noise_px = (
             torch.randn(
                 self.n // self.copies, 4, device=self.device, generator=self.pixel_rng

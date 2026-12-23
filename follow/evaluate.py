@@ -145,6 +145,11 @@ def evaluate(c, models, seed, device, validation=False):
         total = torch.zeros_like(e.age)
         longest = torch.zeros_like(e.age)
         hard = torch.zeros_like(e.age)
+    quality = c.get("quality", False)
+    if quality:
+        rate_sq = torch.zeros_like(e.err)
+        delta_sq = torch.zeros_like(e.err)
+        previous = torch.zeros_like(flight.delta)
     per = e.n // len(models)
     nets = [
         (slice(i * per, (i + 1) * per), net)
@@ -172,12 +177,23 @@ def evaluate(c, models, seed, device, validation=False):
             longest = torch.maximum(longest, torch.where(active, e.over_ticks, 0))
             hard += active & e.hard
         clock.update(good, e.err, bad, failures(e, bad), speed, tilt)
+        if quality:
+            elapsed = clock.tick - clock.enter
+            valid = ((clock.enter > 0) & (elapsed > 0) & (elapsed <= clock.windows[-1])
+                     & (clock.first_bad > clock.tick))
+            rate_sq += torch.where(valid, e.u.rate.square().sum(1), 0.)
+            delta_sq += torch.where(valid, (e.applied - previous).square().sum(1), 0.)
+            previous.copy_(e.applied)
         if (i + 1) % (p["progress_s"] * 50) == 0:
             print(
                 f"  {seed}  {(i+1)//50}/{e.horizon//50} s   acquired {(clock.enter>0).sum().item()}/{e.n}",
                 flush=True,
             )
     metrics = clock.metrics()
+    if quality:
+        frames = metrics[f"valid_frames_{clock.windows[-1] // 50}"].clamp_min(1)
+        metrics.update(body_rate_rms=(rate_sq / frames).sqrt(),
+                       command_delta_rms=(delta_sq / frames).sqrt())
     if e.soft_speed:
         metrics.update(over_s=total * e.dt, max_over_s=longest * e.dt, hard_hit=hard)
         for k, v in strict.metrics().items():
