@@ -220,8 +220,8 @@ def report(folder, c, names):
     write(folder / "families.csv", details)
 
 
-def pack(root):
-    path = root / "batch21_lite.zip"
+def pack(root, batch="batch21"):
+    path = root / (batch + "_lite.zip")
     tmp = path.with_suffix(".tmp")
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for f in sorted(root.rglob("*")):
@@ -236,6 +236,7 @@ def pack(root):
                         "training.csv",
                         "summary.csv",
                         "families.csv",
+                        "paired_backends.csv",
                     }
                     or f.match("episodes_*.csv")
                 )
@@ -249,7 +250,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "mode",
-        choices=["baseline", "train", "eval", "all", "pack"],
+        choices=["transfer", "baseline", "train", "eval", "all", "pack"],
         default="baseline",
         nargs="?",
     )
@@ -257,14 +258,33 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("runs/follow"))
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--backend", choices=["torch", "airlib"], default="torch")
+    parser.add_argument("--pilot", action="store_true")
+    parser.add_argument("--wind-mps", type=float, default=4.0)
+    parser.add_argument("--source", type=Path, default=Path("../code/runs/b21/full/training"))
+    parser.add_argument("--batch22", action="store_true")
     a = parser.parse_args()
-    root = a.out / ("smoke" if a.smoke else "full")
+    batch = "batch22" if a.batch22 or a.backend == "airlib" or a.pilot or a.mode == "transfer" else "batch21"
+    root = a.out / ("smoke" if a.smoke else "pilot" if a.pilot else "full")
     if a.mode == "pack":
         if not (root / "manifest.json").exists():
             parser.error("missing run")
-        return pack(root)
+        return pack(root, batch)
     c = settings(a.config, a.smoke)
+    p = c["long_range"]
+    if a.pilot or (a.smoke and batch == "batch22"):
+        p.update(samples=1, seeds=p["seeds"][:1], native=[60], ideal=[250])
+        fit = p["fit"]
+        fit.update(samples=1, validation_samples=1, validation_depths=[60],
+                   stages=[dict(rounds=1, depths=[10, 60])])
+        if not a.smoke:
+            p.update(acquire_s=150, windows_s=[30], fixed_s=30, warmup_s=5, shift_s=15)
+            fit.update(chunks=2, chunk_s=10)
     device = torch.device(a.device)
+    if a.backend == "airlib":
+        if device.type != "cpu" or not 0 <= a.wind_mps <= 30:
+            parser.error("AirLib requires --device cpu and wind scale in [0,30]")
+        c.update(backend="airlib", wind_mps=a.wind_mps)
     if device.type == "cpu":
         torch.set_num_threads(1)
     if device.type == "cuda" and not torch.cuda.is_available():
@@ -277,6 +297,10 @@ def main():
         str(f.relative_to(src)): digest(f)
         for f in (src / "follow").rglob("*.py")
     }
+    if a.backend == "airlib":
+        from .airlib import LIB
+        for file in (LIB, src / "native/airlib.cpp", src / "build_airlib.sh"):
+            code[str(file.relative_to(src))] = digest(file)
     lock(
         root / "manifest.json",
         dict(
@@ -292,15 +316,30 @@ def main():
         train(folder, c, device)
     if a.mode != "train":
         fixed = a.mode == "baseline"
-        policies, steps = models(folder, c, device, fixed)
-        output = root / ("baseline" if fixed else "eval")
+        if a.mode == "transfer":
+            from .ppo import Residual
+            policies, steps, sha = {"F7-start": None}, {}, {}
+            for tag in ("best", "last"):
+                file = a.source / (tag + ".pt")
+                sha[tag] = digest(file)
+                ck = torch.load(file, weights_only=True, map_location=device)
+                net = Residual(c).to(device)
+                net.load_state_dict(ck["model"])
+                policies[tag] = net.eval()
+                steps[tag] = ck["step"]
+            print("Transferred updates", steps)
+            output = root / "transfer"
+        else:
+            policies, steps = models(folder, c, device, fixed)
+            sha = None if fixed else digest(folder / "state.pt")
+            output = root / ("baseline" if fixed else "eval")
         output.mkdir(exist_ok=True)
         lock(
             output / "manifest.json",
             dict(
                 models=list(policies),
                 steps=steps,
-                sha=None if fixed else digest(folder / "state.pt"),
+                sha=sha,
             ),
         )
         seeds = c["long_range"]["seeds"]
@@ -310,4 +349,4 @@ def main():
             if not path.exists():
                 write(path, evaluate(c, policies, seed, device))
         report(output, c, policies)
-    pack(root)
+    pack(root, batch)

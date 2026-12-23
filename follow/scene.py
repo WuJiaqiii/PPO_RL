@@ -38,6 +38,11 @@ class LongCampaign(Plant):
         n = len(draws)
         self.copies = 2 * len(blocks)
         super().__init__(n * self.copies, device)
+        self.fleet = None
+        if c.get("backend") == "airlib":
+            from .airlib import Fleet
+            self.fleet = Fleet(self.n)
+            self.wind_scale = c["wind_mps"]
         self.age = torch.zeros(self.n, dtype=torch.long, device=device)
         self.limits = torch.tensor(world["bounds_m"], device=device)
         self.gap = torch.full((self.n,), float(c["gap"]), device=device)
@@ -75,6 +80,10 @@ class LongCampaign(Plant):
         self.u.mass_ratio = field("mass")
         self.gust_amp = field("gust")
         self.wind_phase = field("phase")
+        if self.fleet:
+            # Rate feedback time scale and AirLib rotor filter, critic only.
+            self.u.tau_rate.fill_(1 / 16)
+            self.u.tau_thrust.fill_(0.005)
         self.delays = field("delay_steps")
         self.index = torch.arange(self.n, device=device)
         self.buffer = torch.zeros(4, self.n, 4, device=device)
@@ -223,7 +232,9 @@ class LongCampaign(Plant):
         if self.tick == self.shift_step:
             self.u.drag = self.after
         t = self.tick * self.dt
-        self.u.vel[:, 1] += self.dt * self.gust_amp * (self.wind_phase + 1.6 * t).sin()
+        gust = self.gust_amp * (self.wind_phase + 1.6 * t).sin()
+        if not self.fleet:
+            self.u.vel[:, 1] += self.dt * gust
         self.tick += 1
         # Auxiliary critic channels only. The camera always gives exact boxes.
         self.noise_px = (
@@ -239,8 +250,12 @@ class LongCampaign(Plant):
             self.ref = self.start + self.paths[self.tick].repeat(self.copies, 1)
         noise = torch.rand(len(self.info), device=self.device, generator=self.rng)
         self.wind = 0.94 * self.wind + 0.1 * (2 * noise.repeat(self.copies) - 1)
-        self.u.vel[:, 1] += self.dt * self.wind.clamp(-0.4, 0.4)
-        self.integrate(self.applied.clamp(-1, 1), self.dt)
+        noise_y = self.wind.clamp(-0.4, 0.4)
+        if self.fleet:
+            self.fleet.step(self.u, self.applied.clamp(-1, 1), self.wind_scale * (noise_y + gust))
+        else:
+            self.u.vel[:, 1] += self.dt * noise_y
+            self.integrate(self.applied.clamp(-1, 1), self.dt)
         self.age += 1
         self.measure()
         obs = self.observe()
@@ -284,6 +299,8 @@ class LongCampaign(Plant):
                 k,
                 torch.where(mask.reshape((-1,) + (1,) * (v.ndim - 1)), v, old),
             )
+        if self.fleet:
+            self.fleet.pending |= mask
         self.ref = torch.where(mask[:, None], self.start, self.ref)
         self.age.masked_fill_(mask, 0)
         self.wind.masked_fill_(mask, 0.0)

@@ -12,3 +12,6 @@ dist/
 *.pt
 *.npz
 *.mp4
+
+# macOS archive metadata
+._*
