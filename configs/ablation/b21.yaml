@@ -1,0 +1,29 @@
+extends: b20.yaml
+long_range:
+  # Optical-axis depth, not slant distance. Shared 100/120 m controls.
+  native: [60, 100, 120]
+  ideal: [100, 120, 150, 200, 250]
+  ideal_min_px: 1.0
+  ideal_max_error: 300
+  seeds: [419101, 419102, 419103, 419104]
+  samples: 8
+  acquire_s: 240
+  confirm_s: 1
+  windows_s: [120, 300]
+  fixed_s: 120
+  warmup_s: 20
+  shift_s: 60
+  progress_s: 30
+  # Optional bounded residual training on the F7-start controller.
+  fit:
+    seed: 2101
+    validation_seed: 410099
+    validation_samples: 2
+    validation_depths: [60, 100, 150, 250]
+    samples: 4
+    chunk_s: 20
+    chunks: 8
+    stages:
+      - {depths: [10, 25, 60], rounds: 3}
+      - {depths: [25, 60, 100, 120], rounds: 4}
+      - {depths: [60, 100, 150, 200, 250], rounds: 5}
