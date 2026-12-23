@@ -69,6 +69,14 @@ class Flight:
         )
         # Differentiate the measured relative displacement, using midpoint ego velocity.
         target = (self.prev + v) * 0.5 - diff
+        # Optional two-pole low-pass on estimated target velocity before
+        # differentiation. Initialize both poles on the first valid sample.
+        tau = self.cfg.get("velocity_tau", 0.)
+        if tau:
+            gain = dt / (dt + tau)
+            prior = getattr(self, "velocity_stage", self.target)
+            self.velocity_stage = torch.where(self.age > 0, prior.lerp(target, gain), target)
+            target = torch.where(self.age > 0, self.target.lerp(self.velocity_stage, gain), target)
         alpha = dt / (dt + self.cfg["accel_tau"])
         a = self.acc.lerp((target - self.target) / dt, alpha)
         self.acc = torch.where(self.age > 0, a, 0.0)
