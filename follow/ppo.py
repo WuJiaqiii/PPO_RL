@@ -1,44 +1,30 @@
+"""PPO for a bounded correction to F7-start."""
+
 import torch
 from torch import nn
-from torch.distributions import Normal
 
 
-class Policy(nn.Module):
-    def __init__(self, init):
+def net(n, w, out):
+    return nn.Sequential(
+        nn.Linear(n, w), nn.Tanh(), nn.Linear(w, w), nn.Tanh(), nn.Linear(w, out)
+    )
+
+
+class Residual(nn.Module):
+    def __init__(self, c):
         super().__init__()
+        self.net = net(25, c["width"], 4)
+        nn.init.zeros_(self.net[-1].weight)
+        nn.init.zeros_(self.net[-1].bias)
+        self.logstd = nn.Parameter(torch.full((4,), -1.3))
 
-        def mlp(n, k):
-            return nn.Sequential(
-                nn.Linear(n, 64),
-                nn.Tanh(),
-                nn.Linear(64, 64),
-                nn.Tanh(),
-                nn.Linear(64, k),
-            )
+    def forward(self, x):
+        return self.net(x)
 
-        self.actor = mlp(13, 4)
-        self.critic = mlp(15, 1)
-        self.linear = nn.Linear(13, 4, bias=False)
-        self.logstd = nn.Parameter(torch.full((4,), -2.3))
-        with torch.no_grad():
-            self.actor[-1].weight.mul_(0.01)
-            self.actor[-1].bias.zero_()
-            w = self.linear.weight
-            w.zero_()
-            if init == "feedback":
-                w[0, 2], w[0, 5] = 1.3, 1.1
-                w[1, 1], w[1, 4], w[1, 6], w[1, 9] = -0.48, -1.1, -5.0, -0.35
-                w[2, 0], w[2, 3], w[2, 7], w[2, 10] = 0.48, 1.1, -5.0, -0.35
-                w[3, 8], w[3, 11] = -2.0, -0.2
-
-    def forward(self, o):
-        return self.linear(o) + self.actor(o)
-
-    def dist(self, o):
-        return Normal(self(o), self.logstd.clamp(-4, -0.5).exp(), validate_args=False)
-
-    def value(self, o, priv):
-        return self.critic(torch.cat((o, priv), 1)).flatten()
+    def dist(self, x):
+        return torch.distributions.Normal(
+            self(x), self.logstd.clamp(-5, 0).exp(), validate_args=False
+        )
 
 
 def gae(reward, v, nv, failed, done):
@@ -51,66 +37,104 @@ def gae(reward, v, nv, failed, done):
     return torch.stack(out[::-1])
 
 
-@torch.no_grad()
-def collect(env, m, length):
-    data = []
-    for _ in range(length):
-        o, priv = env.observe(), env.privileged()
-        dist = m.dist(o)
-        z = dist.sample()
-        nxt, r, bad, timeout = env.transition(z.tanh())
-        end = bad | timeout
-        data.append(
-            (
-                o,
-                priv,
-                z,
-                dist.log_prob(z).sum(1),
-                r,
-                m.value(o, priv),
-                m.value(nxt, priv),
-                bad,
-                end,
-            )
+def clipped_step(opt, loss, params):
+    opt.zero_grad(set_to_none=True)
+    loss.backward()
+    norm = nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
+    opt.step()
+    return norm
+
+
+class Learner:
+    def __init__(self, c, device):
+        self.cfg = c["ppo"]
+        self.m = Residual(c).to(device)
+        self.v = net(29, c["width"], 1).to(device)
+        self.models = {"actor": self.m, "value": self.v}
+        self.opts = {
+            "actor": torch.optim.Adam(self.m.parameters(), lr=self.cfg["actor_lr"]),
+            "value": torch.optim.Adam(self.v.parameters(), lr=self.cfg["critic_lr"]),
+        }
+
+    def checkpoint(self):
+        ck = dict(
+            models={k: m.state_dict() for k, m in self.models.items()},
+            opts={k: o.state_dict() for k, o in self.opts.items()},
         )
-        env.reset(end)
-    o, p, z, lp, r, v, nv, bad, end = map(torch.stack, zip(*data))
-    adv = gae(r, v, nv, bad, end)
-    ret = adv + v
-    adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
-    return (
-        [a.flatten(0, 1) for a in (o, p, z, lp, adv, ret)],
-        r.mean().item(),
-        bad.sum().item(),
-    )
+        return ck
 
+    def restore(self, ck):
+        for k, m in self.models.items():
+            m.load_state_dict(ck["models"][k])
+        for k, o in self.opts.items():
+            o.load_state_dict(ck["opts"][k])
 
-def update(m, opt, batch, c):
-    stats = []
-    n = len(batch[0])
-    for _ in range(c["epochs"]):
-        for idx in torch.randperm(n, device=batch[0].device).split(c["batch"]):
-            o, p, z, old, adv, ret = [t[idx] for t in batch]
-            dist = m.dist(o)
-            # Fixed tanh Jacobian cancels in the likelihood ratio for stored latents.
-            logratio = dist.log_prob(z).sum(1) - old
-            ratio = logratio.exp()
-            policy = -torch.minimum(adv * ratio, adv * ratio.clamp(0.8, 1.2)).mean()
-            value = (m.value(o, p) - ret).square().mean()
-            loss = policy + 0.5 * value - 0.001 * dist.entropy().sum(1).mean()
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            nn.utils.clip_grad_norm_(m.parameters(), 0.5, error_if_nonfinite=True)
-            opt.step()
-            stats.append(
-                torch.stack([policy, value, (ratio - 1 - logratio).mean()]).detach()
+    def ppo(self, s, h):
+        with torch.no_grad():
+            data = []
+            for _ in range(h):
+                x, v = s.actor(), s.value_input()
+                dist = self.m.dist(x)
+                z = dist.sample()
+                r, b, t = s.transition(z.tanh())
+                data.append(
+                    (
+                        x,
+                        v,
+                        z,
+                        dist.log_prob(z).sum(1),
+                        r,
+                        self.v(v).flatten(),
+                        self.v(s.value_input()).flatten(),
+                        b,
+                        b | t,
+                    )
+                )
+                s.reset(b | t)
+            x, v, z, old, r, pred, nxt, b, end = map(torch.stack, zip(*data))
+            adv = gae(r, pred, nxt, b, end)
+            ret = adv + pred
+            td = r + 0.995 * (~b) * nxt - pred
+            ev = 1 - adv.var(unbiased=False) / ret.var(unbiased=False).clamp_min(1e-8)
+            std = adv.std(unbiased=False)
+            adv = (adv - adv.mean()) / (std + 1e-8)
+            x, v, z, old, ret, adv = [t.flatten(0, 1) for t in (x, v, z, old, ret, adv)]
+        stats = []
+        for _ in range(self.cfg["epochs"]):
+            for ix in torch.randperm(len(x), device=x.device).split(self.cfg["batch"]):
+                dist = self.m.dist(x[ix])
+                logratio = dist.log_prob(z[ix]).sum(1) - old[ix]
+                ratio = logratio.exp()
+                actor = (
+                    -torch.minimum(
+                        adv[ix] * ratio, adv[ix] * ratio.clamp(0.8, 1.2)
+                    ).mean()
+                    - 0.001 * dist.entropy().sum(1).mean()
+                )
+                value = (self.v(v[ix]).flatten() - ret[ix]).square().mean()
+                ag = clipped_step(self.opts["actor"], actor, self.m.parameters())
+                vg = clipped_step(self.opts["value"], value, self.v.parameters())
+                stats.append(torch.stack([actor, value, ag, vg]).detach())
+        with torch.no_grad():
+            dl = self.m.dist(x).log_prob(z).sum(1) - old
+            diag = dict(
+                kl=float((dl.exp() - 1 - dl).mean()),
+                clip_fraction=float(((dl.exp() - 1).abs() > 0.2).float().mean()),
+                explained_variance=float(ev),
+                adv_std=float(std),
+                td_std=float(td.std(unbiased=False)),
             )
+        return dict(
+            metrics(r, b, stats, "actor_loss value_mse actor_grad critic_grad"), **diag
+        )
+
+
+def metrics(r, b, stats, names):
+    if isinstance(r, list):
+        r, b = torch.stack(r), torch.stack(b)
     return dict(
-        zip(["policy_loss", "value_mse", "kl"], torch.stack(stats).mean(0).tolist())
+        reward=float(r.mean()),
+        failures=int(b.sum()),
+        gradient_steps=len(stats),
+        **dict(zip(names.split(), torch.stack(stats).mean(0).tolist()))
     )
-
-
-def save(path, state):
-    temp = path.with_suffix(".tmp")
-    torch.save(state, temp)
-    temp.replace(path)

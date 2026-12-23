@@ -1,92 +1,172 @@
+"""Batched filming with paired motion, launch poses and disturbances."""
+
+import numpy as np
 import torch
-from .plant import Hold
-
-FOLLOW = (0, 1, 2, 3)
-
-
-def select(q, slots):
-    table = q.new_tensor(slots)
-    return table[((q + 1) * (0.5 * len(slots))).long().clamp(0, len(slots) - 1)]
+from .plant import Plant, exp_so3
+from .motion import draw
 
 
-def box_features(box):
-    """Normalized cx,cy,w,h. Level, stabilized +X camera, fx/W=fy/H=.5."""
-    x, y, w, h = box.unbind(-1)
-    depth = 0.15 / ((w + h) * 0.5).clamp_min(1e-5)
-    return torch.stack((2.0 - depth, (0.5 - x) * 2 * depth, (0.5 - y) * 2 * depth), -1)
+def conditions(p):
+    return [(profile, d) for profile in ("native", "ideal") for d in p[profile]]
 
 
-def filming_observation(box, own, visible):
-    # own contains velocity, attitude proxy, rates and thrust only.
-    error = torch.where(
-        visible[:, None], box_features(box), torch.zeros_like(own[:, :3])
-    )
-    return torch.cat((error, own), 1)
-
-
-class Filming(Hold):
-    """Goal: film a virtual 30 cm square at a fixed 2 m offset, never contact."""
-
-    def __init__(self, n, d, key, h, slots, disturbed=False):
-        self.slots = slots
-        self.copies = 1
-        self.disturbed = disturbed
-        self.rng = torch.Generator(device=d).manual_seed(key + 45000)
-        self.motion = torch.zeros(n, device=d)
-        self.phase = torch.zeros(n, device=d)
-        self.wind = torch.zeros(n, device=d)
-        super().__init__(n, d, key, h)
-        self.origin = self.ref.clone()
-        self.ref = self.origin.repeat(n, 1)
-        self.reset(torch.ones(n, dtype=torch.bool, device=d))
-
-    def reset(self, mask):
-        if not hasattr(self, "origin"):
-            return super().reset(mask)
-        self.ref = torch.where(mask[:, None], self.origin, self.ref)
-        super().reset(mask)
-        q = torch.rand(self.n, 2, generator=self.rng, device=self.device)
-        self.phase = torch.where(mask, q[:, 0] * 6.283185, self.phase)
-        self.motion = torch.where(
-            mask, select(2 * q[:, 1] - 1, self.slots), self.motion
+class LongCampaign(Plant):
+    def __init__(self, c, blocks, seed, device, mode="test"):
+        p = c["long_range"]
+        fit = p["fit"]
+        self.training = mode == "train"
+        seconds = (
+            fit["chunk_s"] * fit["chunks"]
+            if self.training
+            else p["acquire_s"]
+            + (p["windows_s"][0] if mode == "validation" else p["windows_s"][-1])
         )
-        self.wind.masked_fill_(mask, 0.0)
+        samples = {
+            "train": fit["samples"],
+            "validation": fit["validation_samples"],
+            "test": p["samples"],
+        }[mode]
+        families = c["campaign"]["families"] + (
+            c["campaign"]["unseen"] if mode == "test" else []
+        )
+        world = c["world"]
+        camera = world["camera"]
+        original = camera["min_px"]
+        self.horizon = seconds * 50
+        draws = [draw(f, seed, i, self.horizon) for f in families for i in range(samples)]
+        self.info = [q for _, q in draws]
+        n = len(draws)
+        self.copies = 2 * len(blocks)
+        super().__init__(n * self.copies, device)
+        self.age = torch.zeros(self.n, dtype=torch.long, device=device)
+        self.limits = torch.tensor(world["bounds_m"], device=device)
+        self.gap = torch.full((self.n,), float(c["gap"]), device=device)
+        self.near_limit = world["min_range"]
+        self.max_speed_sq = world["speed_limit"] ** 2
+        w, h = camera["resolution"]
+        self.res = torch.tensor([w, h], device=device)
+        self.projection = tuple(
+            torch.full_like(self.gap, float(v))
+            for v in [camera["focal_px"] / w, camera["focal_px"] / h, camera["target_m"]]
+        )
+        self.wind = torch.zeros_like(self.gap)
+        self.rng = torch.Generator(device=device).manual_seed(seed + 6001)
+        self.pixel_rng = torch.Generator(device=device).manual_seed(seed + 61003)
+        self.noise_px = torch.zeros(self.n, 4, device=device)
+        self.matched = torch.arange(self.n, device=device) // n % 2 == 1
+        self.start, self.u.pos = self.initialize(n, seed, world)
+        self.ref = self.start.clone()
+        self.paths = torch.as_tensor(
+            np.stack([x for x, _ in draws], axis=1), device=device
+        )
+
+        def field(name):
+            return torch.tensor([q[name] for q in self.info], device=device).repeat(
+                self.copies
+            )
+
+        self.initial_depth = field("depth")
+        shift = self.u.pos - self.ref
+        shift[:, 0] = self.gap - self.initial_depth
+        shift[:, 1:] *= self.initial_depth[:, None] / 10
+        self.u.pos = self.ref + shift
+        self.u.drag = field("drag")
+        self.after = field("final_drag")
+        self.u.mass_ratio = field("mass")
+        self.gust_amp = field("gust")
+        self.wind_phase = field("phase")
+        self.delays = field("delay_steps")
+        self.index = torch.arange(self.n, device=device)
+        self.buffer = torch.zeros(4, self.n, 4, device=device)
+        self.tick = 0
+        self.shift_step = p["shift_s"] * 50
+        self.blocks = blocks
+
+        def col(fn):
+            return torch.tensor(
+                [float(fn(k, d)) for _, k, d in blocks], device=device
+            ).repeat_interleave(self.n // len(blocks))
+
+        self.min_pixels = col(
+            lambda k, d: original if k == "native" else p["ideal_min_px"]
+        )
+        self.error_limit = col(
+            lambda k, d: world["max_error"] if k == "native" else p["ideal_max_error"]
+        )
+        self.max_error_sq = self.error_limit.square()
+        depth = col(lambda k, d: d)
+        shift = self.u.pos - self.ref
+        shift[:, 0] = self.gap - depth
+        shift[:, 1:] *= (depth / self.initial_depth)[:, None]
+        self.initial_depth = depth
+        # Same launch region across all depths. Keep a full forward corridor and
+        # room above/below for the scaled initial image offset.
+        self.start = self.start.clone()
+        self.start[:, 0] = -1220.0
+        self.start[:, 1] *= 0.35
+        self.start[:, 2] = self.start[:, 2].clamp(-145.0, -90.0)
+        self.ref = self.start.clone()
+        self.u.pos = self.ref + shift
+        first = (self.start + self.paths[1].repeat(self.copies, 1) - self.ref) / self.dt
+        self.u.vel = torch.where(self.matched[:, None], first, 0.0)
         self.measure()
+        if (
+            not bool(self.visible.all())
+            or bool((self.err > self.error_limit).any())
+            or bool((self.u.pos[:, :2].abs() > self.limits[:2] / 2).any())
+            or bool(
+                ((self.u.pos[:, 2] > 0) | (self.u.pos[:, 2] < -self.limits[2])).any()
+            )
+        ):
+            raise ValueError("invalid initial flight geometry")
+        if self.training:
+            self.path_index = self.index % len(self.info)
+            self.initial = {
+                k: getattr(self.u, k).clone()
+                for k in ("pos", "vel", "rate", "rot", "thrust")
+            }
 
-    def route(self, t):
-        # All routes start at zero displacement for every sampled phase.
-        a = self.phase
-        k = self.motion
-        u = 0.55 * t + a
-        s = u.sin() - a.sin()
-        c = u.cos() - a.cos()
-        x = torch.where(
-            k == 1,
-            0.22 * t,
-            torch.where(
-                k == 2,
-                0.14 * t,
-                torch.where(k == 3, 0.52 * s, torch.where(k == 4, 0.48 * s, 0.0)),
-            ),
+    def initialize(self, n, seed, world):
+        # Sample once per motion, then pair every depth, start and controller.
+        def tile(x):
+            return x.repeat((self.copies,) + (1,) * (x.ndim - 1))
+
+        # Preserve the seed sequence used for the original two initialization draws.
+        gen = torch.Generator(device=self.device).manual_seed(seed)
+        torch.rand(n, 11, generator=gen, device=self.device)
+        r = (2 * torch.rand(n, 11, generator=gen, device=self.device) - 1) * 0.55
+        self.u.rot = tile(exp_so3(0.2 * r[:, 6:9], self._eye[:n]))
+        self.u.tau_rate = tile(0.12 + 0.05 * r[:, 9])
+        self.u.tau_thrust = tile(0.12 + 0.05 * r[:, 10])
+        geo = torch.Generator(device=self.device).manual_seed(seed + 51272)
+        q = torch.rand(n, 8, generator=geo, device=self.device)
+        lo, hi = world["altitude_m"]
+        base = torch.stack(
+            [
+                -0.40 * self.limits[0] + 0.10 * self.limits[0] * q[:, 0],
+                (q[:, 1] - 0.5) * self.limits[1] * 0.7,
+                -lo - (hi - lo) * q[:, 2],
+            ],
+            1,
         )
-        y = torch.where(
-            k == 2,
-            0.38 * s,
-            torch.where(
-                k == 3,
-                0.52 * c,
-                torch.where(k == 4, 0.27 * ((2 * u).sin() - (2 * a).sin()), 0.0),
-            ),
-        )
-        z = torch.where(k == 4, 0.10 * c, 0.0)
-        return self.origin + torch.stack((x, y, z), 1)
+        # Reference projection at 10 m, retaining the same float32 roundoff.
+        d = 10 + q[:, 3] * 40
+        origin = r.new_tensor([0, 0, -10])
+        shift = (origin + r[:, :3]) - origin
+        shift[:, 0] = self.gap[:n] - d
+        shift[:, 1:] *= d[:, None] * 0.25
+        pos = base + shift
+        depth = self.gap[:n] + base[:, 0] - pos[:, 0]
+        pos[:, 0] = base[:, 0] + self.gap[:n] - 10
+        pos[:, 1:] = base[:, 1:] + (pos[:, 1:] - base[:, 1:]) * (10 / depth)[:, None]
+        return tile(base), tile(pos)
 
     def measure(self):
         # Only the synthetic sensor and scorer see world geometry.
         rel = self.ref - self.u.pos
-        d = rel[:, 0] + getattr(self, "gap", 2.0)
+        d = rel[:, 0] + self.gap
         z = d.clamp_min(0.01)
-        fx, fy, size = getattr(self, "projection", (0.5, 0.5, 0.3))
+        fx, fy, size = self.projection
         self.box = torch.stack(
             (
                 0.5 + fx * rel[:, 1] / z,
@@ -101,38 +181,111 @@ class Filming(Hold):
         ).all(1)
         self.range = torch.sqrt(d.square() + rel[:, 1:].square().sum(1))
         self.err = rel.norm(dim=1)
+        self.visible &= self.box[:, 2] * self.res[0] >= self.min_pixels
+        self.sensed = self.box
 
     def observe(self):
-        self.measure()
-        own = super().observe()[:, 3:]
-        return filming_observation(self.box, own, self.visible)
-
-    def transition(self, a):
-        old = self.ref
-        self.ref = self.route((self.age + 1) * self.dt)
-        if self.disturbed:
-            noise = torch.rand(
-                self.n // self.copies, device=self.device, generator=self.rng
-            ).repeat(self.copies)
-            self.wind = 0.94 * self.wind + 0.1 * (2 * noise - 1)
-            self.u.vel[:, 1] += (
-                self.dt * self.wind.clamp(-0.4, 0.4) * getattr(self, "wind_mask", 1)
-            )
-        # Use native plant and true safety checks. Actor observes only after measure.
-        obs, bad, end = super().transition(a)
-        bad = (
-            bad
-            | (self.err > getattr(self, "error_limit", 2.0))
-            | ~self.visible
-            | (self.range < getattr(self, "near_limit", 1.0))
+        u = self.u
+        R = u.rot
+        angles = torch.stack((R[:, 2, 1], -R[:, 2, 0], R[:, 1, 0]), 1)
+        box = self.sensed
+        fx, fy, size = self.projection
+        depth = size / ((box[:, 2] / fx + box[:, 3] / fy) * 0.5)
+        err = torch.stack(
+            [
+                self.gap - depth,
+                (0.5 - box[:, 0]) * depth / fx,
+                (0.5 - box[:, 1]) * depth / fy,
+            ],
+            1,
         )
-        dv = self.u.vel - (self.ref - old) / self.dt
+        # Saturate only the policy input. Scoring retains the full metric error.
+        budget = (
+            0.75
+            + 1.25 * self.u.vel[:, :2].norm(dim=1, keepdim=True)
+            + (0.48 * self.age[:, None] * self.dt).clamp_max(3.0)
+        ).clamp_max(9)
+        xy = err[:, :2] * (
+            budget / err[:, :2].norm(dim=1, keepdim=True).clamp_min(1e-5)
+        ).clamp_max(1.0)
+        self.raw = torch.where(self.visible[:, None], err, 0.0)
+        capped = torch.cat([xy, err[:, 2:].clamp(-2, 2)], 1)
+        return torch.cat([
+            torch.where(self.visible[:, None], capped, 0.0),
+            u.vel, angles, u.rate, (u.thrust[:, None] - 9.81) / 3,
+        ], 1)
+
+    def transition(self, command):
+        prev = self.err
+        delta = self.ref - self.u.pos
+        self.buffer[self.tick % 4] = command
+        self.applied = self.buffer[(self.tick - self.delays) % 4, self.index]
+        if self.tick == self.shift_step:
+            self.u.drag = self.after
+        t = self.tick * self.dt
+        self.u.vel[:, 1] += self.dt * self.gust_amp * (self.wind_phase + 1.6 * t).sin()
+        self.tick += 1
+        # Auxiliary critic channels only. The camera always gives exact boxes.
+        self.noise_px = (
+            torch.randn(
+                self.n // self.copies, 4, device=self.device, generator=self.pixel_rng
+            )
+            .repeat(self.copies, 1)
+            .clamp(-3, 3)
+        )
+        if self.training:
+            self.ref = self.start + self.paths[self.age + 1, self.path_index]
+        else:
+            self.ref = self.start + self.paths[self.tick].repeat(self.copies, 1)
+        noise = torch.rand(len(self.info), device=self.device, generator=self.rng)
+        self.wind = 0.94 * self.wind + 0.1 * (2 * noise.repeat(self.copies) - 1)
+        self.u.vel[:, 1] += self.dt * self.wind.clamp(-0.4, 0.4)
+        self.integrate(self.applied.clamp(-1, 1), self.dt)
+        self.age += 1
+        self.measure()
+        obs = self.observe()
+        self.relative_velocity = (self.ref - self.u.pos - delta) / self.dt
+        target = self.ref.clone()
+        target[:, 0] += self.gap
+
+        def outside(pos):
+            return (
+                (pos[:, :2].abs() > self.limits[:2] / 2).any(1)
+                | (pos[:, 2] > 0)
+                | (pos[:, 2] < -self.limits[2])
+            )
+
+        self.outside = outside(self.u.pos) | outside(target)
+        bad = (
+            self.outside | ~self.visible | (self.range < self.near_limit)
+            | (self.err > self.error_limit)
+            | ((self.u.pos - self.ref).square().sum(1) > self.max_error_sq)
+            | (self.u.vel.square().sum(1) > self.max_speed_sq)
+            | (self.u.rot[:, 2, 2] < 0.866) | (self.u.rot[:, 0, 0] < 0.7)
+        )
+        progress = ((prev - self.err) / self.dt).clamp(-6, 6)
+        cost = (self.err / 3).square().log1p()
         reward = (
             1
-            - 3 * self.err.square()
-            - 0.6 * dv.square().sum(1)
+            - 0.25 * cost
+            + 0.2 * progress
+            - 0.02 * self.applied.square().sum(1)
             - 3 * obs[:, 6:9].square().sum(1)
-            - 0.02 * a.square().sum(1)
             - 15 * bad
         )
-        return obs, reward, bad, end
+        return obs, reward, bad, self.age >= self.horizon
+
+    def reset(self, mask):
+        # Only training slots reset. Preserve the clock and history of other lanes.
+        for k, v in self.initial.items():
+            old = getattr(self.u, k)
+            setattr(
+                self.u,
+                k,
+                torch.where(mask.reshape((-1,) + (1,) * (v.ndim - 1)), v, old),
+            )
+        self.ref = torch.where(mask[:, None], self.start, self.ref)
+        self.age.masked_fill_(mask, 0)
+        self.wind.masked_fill_(mask, 0.0)
+        self.buffer.masked_fill_(mask[None, :, None], 0.0)
+        self.measure()

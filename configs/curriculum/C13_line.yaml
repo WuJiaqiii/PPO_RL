@@ -1,5 +1,0 @@
-extends: C12_pixel.yaml
-name: C13
-routes: [line]
-large: {cruise: [1, 1.5], duration_s: 180}
-promotion: {tolerance_m: 5, rmse_m: 4.5}

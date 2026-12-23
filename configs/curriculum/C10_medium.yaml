@@ -1,4 +1,0 @@
-extends: C09_near.yaml
-name: C10
-large: {depth: [10, 20], follow_m: 8, warmup_s: 12, duration_s: 45}
-promotion: {tolerance_m: 1.0, rmse_m: 0.8}

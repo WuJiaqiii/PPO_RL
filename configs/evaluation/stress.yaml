@@ -1,5 +1,0 @@
-extends: large_scale.yaml
-routes: [line, tour]
-depth: [50, 100]
-cruise: [3, 5]
-warmup_s: 80

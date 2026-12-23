@@ -1,6 +1,0 @@
-extends: C14_curve.yaml
-name: C15
-wind: true
-routes: [eight]
-large: {cruise: [1.5, 2.5], duration_s: 360}
-promotion: {tolerance_m: 7, rmse_m: 6}

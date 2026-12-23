@@ -1,3 +1,0 @@
-extends: large_scale.yaml
-routes: [tour]
-duration_s: 600

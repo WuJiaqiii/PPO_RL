@@ -1,1 +1,1 @@
-"""Low-speed simulated filming benchmark."""
+"""Long-range F7-start filming experiments."""

@@ -1,3 +1,0 @@
-extends: C02_position_hold.yaml
-name: C03
-sensor: camera

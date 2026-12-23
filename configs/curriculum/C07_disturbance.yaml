@@ -1,6 +1,0 @@
-extends: C06_3d_follow.yaml
-name: C07
-routes: [line, sine, circle, eight]
-wind: true
-bbox: {mode: episode, bias: 0.10, jitter: 0.05}
-promotion: {tolerance_m: 0.45, rmse_m: 0.35}

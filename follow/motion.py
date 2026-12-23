@@ -1,8 +1,7 @@
 """Seeded paths for a stabilized +X filming camera. No future sample reaches the actor."""
 
 import numpy as np
-import torch
-from ..batch18.scene import Motion
+
 
 FAMILIES = (
     "retain",
@@ -99,66 +98,3 @@ def draw(family, seed, slot, steps):
         target_max=float(np.linalg.norm(np.diff(path, axis=0), axis=1).max() * 50),
     )
     return path.astype("float32"), info
-
-
-class Campaign(Motion):
-    """Synchronized single episodes, arranged by model, start, family, draw."""
-
-    def __init__(self, c, base, families, seed, device, models):
-        p = c["campaign"]
-        h = p["seconds"] * 50
-        n = p["samples"]
-        draws = [draw(f, seed, i, h) for f in families for i in range(n)]
-        self.info = [q for _, q in draws]
-        # Let Trials tile the same random initial attitude, position, actuator and wind draws.
-        # Use one row per start/model, with all family/slot draws in its batch.
-        rows = [
-            dict(route="line", start=start, depth=10.0, speed=1.0, drag=0.1)
-            for _ in models
-            for start in ("rest", "matched")
-        ]
-        super().__init__(c, base, rows, len(draws), seed, device, h)
-        self.paths = torch.as_tensor(
-            np.stack([x for x, _ in draws], axis=1), device=device
-        )
-
-        def field(name):
-            return torch.tensor([q[name] for q in self.info], device=device).repeat(
-                self.copies
-            )
-
-        self.initial_depth = field("depth")
-        shift = self.u.pos - self.ref
-        shift[:, 0] = self.gap - self.initial_depth
-        shift[:, 1:] *= self.initial_depth[:, None] / 10
-        self.u.pos = self.ref + shift
-        self.u.drag = field("drag")
-        self.after = field("final_drag")
-        self.u.mass_ratio = field("mass")
-        self.gust_amp = field("gust")
-        self.wind_phase = field("phase")
-        self.delays = field("delay_steps")
-        self.index = torch.arange(self.n, device=device)
-        self.buffer = torch.zeros(4, self.n, 4, device=device)
-        self.tick = 0
-        self.u.vel = torch.where(
-            self.matched[:, None],
-            ((self.start + self.paths[1].repeat(self.copies, 1)) - self.ref) / self.dt,
-            0.0,
-        )
-        self.measure()
-
-    def route(self, t):
-        if not hasattr(self, "paths"):
-            return super().route(t)
-        return self.start + self.paths[self.tick].repeat(self.copies, 1)
-
-    def transition(self, command):
-        self.buffer[self.tick % 4] = command
-        self.applied = self.buffer[(self.tick - self.delays) % 4, self.index]
-        if self.tick == self.horizon // 2:
-            self.u.drag = self.after
-        t = self.tick * self.dt
-        self.u.vel[:, 1] += self.dt * self.gust_amp * (self.wind_phase + 1.6 * t).sin()
-        self.tick += 1
-        return super().transition(self.applied)

@@ -1,4 +1,0 @@
-extends: ../base.yaml
-mode: mixed
-arms: [clean]
-updates: 60

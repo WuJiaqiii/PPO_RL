@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ppo-filming"
-version = "10.0.0"
-description = "Low-speed visual filming simulations, PPO and offline playback"
+version = "21.0.0"
+description = "F7-start visual filming simulation and residual PPO"
 requires-python = ">=3.10"
-dependencies = ["PyYAML>=6", "torch>=2.1", "numpy>=1.23", "matplotlib>=3.7", "Pillow>=9"]
+dependencies = ["PyYAML>=6", "torch>=2.1", "numpy>=1.23"]
 
 [tool.setuptools]
-packages = ["follow", "follow.batch16", "follow.batch17", "follow.batch18", "follow.batch19", "batch20", "batch21"]
+packages = ["follow"]

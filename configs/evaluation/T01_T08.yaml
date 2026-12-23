@@ -1,4 +1,0 @@
-tasks: [T01, T02, T03, T04, T05, T06, T07, T08]
-seeds: [160001, 160002, 160003]
-n: 64
-temporal: false

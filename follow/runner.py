@@ -7,20 +7,53 @@ from pathlib import Path
 from statistics import mean, median
 import torch
 import numpy as np
-from batch20.runner import settings as previous
-from follow.config import integer
-from follow.batch16.runner import digest, lock
-from follow.evaluate import write
+import yaml
+from .motion import FAMILIES
+from .io import digest, lock, write
 from .scene import conditions
 from .evaluate import evaluate
 from .train import train, models, plan
 
 
+class Loader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        obj = super().construct_mapping(node, deep)
+        if len(obj) != len(node.value) or any(type(k) != str for k in obj):
+            raise ValueError("Duplicate or non-string YAML key")
+        return obj
+
+
+def integer(x):
+    return type(x) == int and x > 0
+
+
 def settings(config, smoke=False):
-    c, base = previous(config)
+    c = yaml.load(Path(config).read_text(encoding="utf-8"), Loader=Loader)
+    a = c["control"]
+    families = c["campaign"]["families"] + c["campaign"]["unseen"]
+    if not (
+        c["campaign"]["families"]
+        and len(set(families)) == len(families)
+        and set(families) <= set(FAMILIES)
+    ):
+        raise ValueError("unique known motion families required")
+    if not (
+        0 < a["reference_mps"] < c["world"]["speed_limit"]
+        and 0 < a["tilt_ref_deg"] <= a["loaded_ref_deg"] <= a["loaded_deg"] < 30
+        and all(len(x) == 2 and 0 <= x[0] < x[1] for x in (a["fade_m"], a["drag_band"]))
+        and len(a["residual_bound"]) == 4
+        and all(v > 0 for v in a["residual_bound"])
+        and all(a[k] > 0 for k in (
+            "filter_tau", "accel_tau", "accel_limit", "disturbance_tau",
+            "difference_cap", "estimate_slew_mps2"
+        ))
+    ):
+        raise ValueError("invalid F7-start controller parameters")
+    if not all(integer(v) for v in (c["width"], c["ppo"]["epochs"], c["ppo"]["batch"])):
+        raise ValueError("invalid PPO dimensions")
     p = c["long_range"]
     fit = p["fit"]
-    world = base["world"]
+    world = c["world"]
     cam = world["camera"]
     if not fit["stages"] or not all(
         integer(i)
@@ -57,13 +90,9 @@ def settings(config, smoke=False):
         + [fit["validation_seed"]]
         + [fit["seed"] * 10000 + i + 1 for i in range(len(plan(fit)))]
     )
-    old = (
-        c["campaign"]["development"] + c["campaign"]["heldout"] + c["approach"]["seeds"]
-    )
     if (
         not p["seeds"]
         or len(seeds) != len(set(seeds))
-        or set(old) & set(seeds)
         or not all(map(integer, seeds))
     ):
         raise ValueError("independent train/selection/test seeds required")
@@ -106,7 +135,7 @@ def settings(config, smoke=False):
         for stage in fit["stages"]:
             stage["rounds"] = 1
         c["ppo"].update(batch=512, epochs=1)
-    return c, base
+    return c
 
 
 def report(folder, c, names):
@@ -224,8 +253,8 @@ def main():
         default="baseline",
         nargs="?",
     )
-    parser.add_argument("--config", default="configs/ablation/b21.yaml")
-    parser.add_argument("--out", type=Path, default=Path("runs/b21"))
+    parser.add_argument("--config", default="configs/follow.yaml")
+    parser.add_argument("--out", type=Path, default=Path("runs/follow"))
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--smoke", action="store_true")
     a = parser.parse_args()
@@ -234,7 +263,7 @@ def main():
         if not (root / "manifest.json").exists():
             parser.error("missing run")
         return pack(root)
-    c, base = settings(a.config, a.smoke)
+    c = settings(a.config, a.smoke)
     device = torch.device(a.device)
     if device.type == "cpu":
         torch.set_num_threads(1)
@@ -246,14 +275,12 @@ def main():
     src = Path(__file__).resolve().parents[1]
     code = {
         str(f.relative_to(src)): digest(f)
-        for d in ("follow", "batch20", "batch21")
-        for f in (src / d).rglob("*.py")
+        for f in (src / "follow").rglob("*.py")
     }
     lock(
         root / "manifest.json",
         dict(
             config=c,
-            base=base,
             device=str(device),
             torch=str(torch.__version__),
             numpy=np.__version__,
@@ -262,7 +289,7 @@ def main():
     )
     folder = root / "training"
     if a.mode in ("train", "all"):
-        train(folder, c, base, device)
+        train(folder, c, device)
     if a.mode != "train":
         fixed = a.mode == "baseline"
         policies, steps = models(folder, c, device, fixed)
@@ -281,6 +308,6 @@ def main():
             path = output / f"episodes_{seed}.csv"
             print(f"{i}/{len(seeds)} seed={seed} models={list(policies)}", flush=True)
             if not path.exists():
-                write(path, evaluate(c, base, policies, seed, device))
+                write(path, evaluate(c, policies, seed, device))
         report(output, c, policies)
     pack(root)

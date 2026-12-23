@@ -1,5 +1,0 @@
-extends: C13_line.yaml
-name: C14
-routes: [sine, circle]
-large: {cruise: [1, 2], duration_s: 240}
-promotion: {tolerance_m: 6, rmse_m: 5}

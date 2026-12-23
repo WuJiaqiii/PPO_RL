@@ -1,99 +1,142 @@
-import tempfile
 import unittest
-from pathlib import Path
 import torch
-import numpy as np
+import tempfile
+from pathlib import Path
+from follow.runner import settings, report
+from follow.evaluate import Clock, evaluate
+from follow.control import Flight
+from follow.scene import LongCampaign, conditions
+from follow.io import write
+from follow.ppo import Residual
 
-from follow.plant import exp_so3
-from follow.ppo import Policy, collect, update
-from follow.scene import FOLLOW, Filming, box_features
-from follow.tasks import spans, TASKS, route, Mission
-from follow.evaluate import report, simulate, record
-from follow.camera import CameraTraining, BoxFilter, fit_gain
+CONFIG = "configs/follow.yaml"
 
 
-class Tests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        torch.set_num_threads(1)
+class Filming(unittest.TestCase):
+    def setUp(self):
+        self.c = settings(CONFIG, True)
+        self.p = self.c["long_range"]
 
-    def test_rotation(self):
-        r = exp_so3(torch.randn(32, 3) * 0.4)
+    def test_protocol(self):
+        c = settings(CONFIG)
+        p = c["long_range"]
+        self.assertEqual(len(conditions(p)), 8)
+        self.assertEqual(p["windows_s"], [120, 300])
+        self.assertEqual(c["world"]["camera"]["min_px"], 2)
+        self.assertEqual(c["world"]["max_error"], 130)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "bad.yaml"
+            f.write_text(Path(CONFIG).read_text().replace("native: [60, 100, 120]", "native: [150]"))
+            with self.assertRaisesRegex(ValueError, "native depths"):
+                settings(f)
+
+    def test_paired_sensor_profiles(self):
+        blocks = [("F7-start", k, d) for k, d in conditions(self.p)]
+        e = LongCampaign(self.c, blocks, 501, "cpu")
+        e.observe()
+        self.assertTrue(e.visible.all())
+        torch.testing.assert_close(e.sensed, e.box)
         torch.testing.assert_close(
-            r.transpose(1, 2) @ r, torch.eye(3).expand_as(r), atol=2e-6, rtol=1e-6
+            e.sensed[:, 2] * 1920, 288 / e.initial_depth, atol=2e-5, rtol=1e-5
         )
+        for v in [
+            e.u.vel,
+            e.u.drag,
+            e.ref,
+            e.u.rot,
+            e.delays,
+            e.u.mass_ratio,
+            e.box[:, :2],
+        ]:
+            chunk = v.chunk(len(blocks))
+            for x in chunk[1:]:
+                torch.testing.assert_close(x, chunk[0], atol=3e-5, rtol=0)
+        self.assertTrue((e.u.pos[:, 0] > -1500).all())
+        e.u.pos[:, 0] = e.ref[:, 0] + e.gap - 160
+        e.measure()
+        self.assertTrue((e.visible == (e.min_pixels == 1)).all())
+        self.assertEqual(self.c["world"]["camera"]["min_px"], 2)
 
-    def test_schedules(self):
-        for task, duration in zip(TASKS, [30, 60, 60, 60, 60, 90, 180, 90]):
-            path = route(task, torch.tensor([0.0, 1.2]))
-            self.assertEqual(len(path), duration * 50)
-            dp = path.diff(dim=0).norm(dim=2)
-            self.assertLess(float(dp.max()), 0.01)
-            for start, end, _ in spans(task):
-                if start:
-                    self.assertLess(float(dp[start - 1].max()), 0.0001)
-            self.assertTrue(torch.equal(path[-1], path[-100]))
+    def test_acquisition_and_windows(self):
+        clock = Clock(self.p, torch.zeros(5, dtype=torch.long))
+        # Late entry on last eligible tick, one late failure, timeout,
+        # early failure, and a trajectory that recovers after a brief lapse.
+        z = torch.zeros(5)
+        for t in range(1, 251):
+            good = torch.tensor([t > 50, True, False, True, not (60 <= t < 65)])
+            bad = torch.tensor([False, t == 151, False, t == 49, False])
+            clock.update(good, z, bad, bad.long() * 5, z, z)
+        r = clock.metrics()
+        self.assertEqual(r["acquired"].tolist(), [True, True, False, False, True])
+        self.assertEqual(r["success_2"].tolist(), [True, True, False, False, True])
+        self.assertEqual(r["success_3"].tolist(), [True, False, False, False, True])
+        self.assertEqual(r["valid_frames_2"].tolist(), [100, 100, 0, 0, 100])
+        self.assertEqual(r["recoveries_3"][-1].item(), 1)
+        self.assertAlmostEqual(r["longest_bad_s_3"][-1].item(), 0.10, places=5)
+        self.assertEqual(r["failure"][3].item(), 5)
+        self.assertFalse(r["fixed_success"][2].item())
 
-    def test_pair(self):
-        env = Mission(["T06", "T08"], 5, "cpu", 19, False)
-        for tensor in (env.u.pos, env.u.vel, env.u.rot, env.path.transpose(0, 1)):
-            torch.testing.assert_close(tensor[:5], tensor[5:])
-        out = dict(simulate(Policy("feedback"), ["T06", "T08"], 3, 9, "cpu", True))
-        np.testing.assert_allclose(out["T06"][:, :, 8:11], out["T08"][:, :, 8:11])
-        self.assertTrue(np.allclose(out["T08"][0, :, 17], 0.9 * out["T08"][0, :, 13]))
-        self.assertFalse(np.allclose(out["T06"][:, :, 5:8], out["T08"][:, :, 5:8]))
-
-    def test_terminal_and_score(self):
-        x = np.zeros((100, 3, 26))
-        x[:, :, 3] = 1
-        x[89, 0, 4] = 1
-        x[90:, 1, 0] = 0.31
-        x[89:, 2, 0] = 0.31
-        a, b, c = report(x, 0)
-        self.assertEqual(a["active_s"], 1.8)
-        self.assertEqual(a["pass30"], 0)
-        self.assertEqual(b["pass30"], 1)
-        self.assertEqual(b["longest_s"], 1.8)
-        self.assertEqual(c["pass30"], 0)
-        self.assertEqual(c["pass35"], 1)
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp)
-            record(path, "T01", x[:12], True)
-            self.assertTrue((path / "episodes.csv").exists())
-
-    def test_known_geometry_and_reset(self):
-        e = Filming(8, "cpu", 77, 10, (1,))
-        torch.testing.assert_close(
-            box_features(e.box), e.u.pos - e.ref, atol=1e-6, rtol=1e-6
-        )
-        e.transition(torch.zeros(8, 4))
-        e.reset(torch.arange(8) < 4)
-        self.assertTrue((e.age[:4] == 0).all())
-        self.assertTrue((e.age[4:] == 1).all())
-
-    def test_calibration(self):
-        ref = torch.ones(20, 2)
-        meas = ref * torch.tensor([0.9, 1.1])
-        meas[0] *= 2
-        torch.testing.assert_close(fit_gain(meas, ref), torch.tensor([0.9, 1.1]))
-        f = BoxFilter(1.0)
-        x = torch.ones(3, 4) * 0.1
-        mask = torch.ones(3, dtype=torch.bool)
-        f(x, mask)
-        f.reset(mask)
-        torch.testing.assert_close(f(x * 2, mask), x * 2)
-
-    def test_policy(self):
-        m = Policy("feedback")
-        self.assertEqual(m(torch.zeros(1, 13)).shape, (1, 4))
-        for arm in ("clean", "frame", "episode"):
-            e = CameraTraining(8, "cpu", 91, 10, FOLLOW, arm)
-            batch, _, _ = collect(e, m, 15)
-            stats = update(
-                m, torch.optim.Adam(m.parameters()), batch, dict(epochs=1, batch=32)
+    def test_no_clock_restart(self):
+        clock = Clock(self.p, torch.zeros(1, dtype=torch.long))
+        for i in range(1, 251):
+            z = torch.zeros(1)
+            clock.update(
+                torch.tensor([not (51 <= i <= 61)]), z, z.bool(), z.long(), z, z
             )
-            self.assertTrue(np.isfinite(list(stats.values())).all())
+        r = clock.metrics()
+        self.assertFalse(r["success_2"].item())
+        self.assertTrue(r["success_3"].item())
+        self.assertEqual(r["acquired_s"].item(), 1.0)
 
+    def test_partial_reset(self):
+        e = LongCampaign(
+            self.c, [("train", "ideal", 200)], 13, "cpu", "train"
+        )
+        s = Flight(self.c, e)
+        for i in range(4):
+            s.actor()
+            s.transition(s.delta)
+        keep = e.index % 2 == 0
+        before = s.actor().clone()
+        pos = e.u.pos.clone()
+        s.reset(~keep)
+        torch.testing.assert_close(e.u.pos[keep], pos[keep])
+        torch.testing.assert_close(s.actor()[keep], before[keep])
+        torch.testing.assert_close(e.u.pos[~keep], e.initial["pos"][~keep])
+        self.assertEqual(s.age[~keep].sum().item(), 0)
+        self.assertEqual(e.buffer[:, ~keep].abs().sum().item(), 0)
+        s.actor()
+        s.transition(s.delta)
+        torch.testing.assert_close(e.ref, e.start + e.paths[e.age, e.path_index])
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_training_step_and_restore(self):
+        from follow.ppo import Learner
+
+        self.c["campaign"]["families"] = ["retain", "load"]
+        e = LongCampaign(self.c, [("train", "ideal", 150)], 501, "cpu", "train")
+        s = Flight(self.c, e)
+        learner = Learner(self.c, "cpu")
+        self.assertEqual(s.actor().shape, (e.n, 25))
+        self.assertEqual(s.value_input().shape, (e.n, 29))
+        stats = learner.ppo(s, 8)
+        self.assertGreater(stats["gradient_steps"], 0)
+        restored = Learner(self.c, "cpu")
+        restored.restore(learner.checkpoint())
+        torch.testing.assert_close(learner.m(s.actor()), restored.m(s.actor()))
+
+    def test_residual_pairing(self):
+        self.c["campaign"].update(families=["retain"], unseen=["shifted"])
+        self.p.update(native=[100], ideal=[100, 250], progress_s=10)
+        models = {"F7-start": None, "zero": Residual(self.c)}
+        rows = evaluate(self.c, models, self.p["seeds"][0], "cpu")
+        half = len(rows) // 2
+        for a, b in zip(rows[:half], rows[half:]):
+            self.assertEqual(dict(a, model="zero"), b)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / f'episodes_{self.p["seeds"][0]}.csv'
+            write(out, rows)
+            report(root, self.c, models)
+            write(out, rows[1:])
+            with self.assertRaises(ValueError):
+                report(root, self.c, models)

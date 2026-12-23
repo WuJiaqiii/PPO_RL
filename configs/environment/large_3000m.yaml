@@ -1,6 +1,0 @@
-bounds_m: [3000, 3000, 300]
-altitude_m: [20, 150]
-speed_limit: 8
-min_range: 2
-max_error: 130
-camera: ../camera/filming.yaml
