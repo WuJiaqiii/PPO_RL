@@ -23,6 +23,7 @@ PLANS = {
 def protocol(mode):
     c = settings("configs/follow.yaml")
     c.update(backend="airlib", wind_mps=4., speed_plan=PLANS)
+    c["soft_speed"] = dict(hard_mps=9.0, ticks=50)
     p = c["long_range"]
     if mode == "pilot":
         p.update(samples=1, seeds=[419101], native=[60], ideal=[250],
@@ -57,6 +58,12 @@ def paired(folder, c):
             speeds = [r for r in group if r["failure"] == "speed"]
             summary.append(dict(model=name, family=label, n=len(group),
                 successes=int(sum(float(r[key]) for r in group)),
+                strict_successes=int(sum(float(r["strict_"+key]) for r in group)),
+                rescued=sum(r["strict_failure"]=="speed" and bool(float(r[key])) for r in group),
+                over_cases=sum(float(r["over_s"])>0 for r in group),
+                hard_fail=sum(bool(float(r["hard_hit"])) for r in speeds),
+                sustained_fail=sum(not float(r["hard_hit"]) for r in speeds),
+                max_over_s=max(float(r["max_over_s"]) for r in group),
                 speed_fail=len(speeds), early_speed=sum(float(r["seconds"]) <= 5 for r in speeds),
                 timeout=sum(r["failure"]=="timeout" for r in group),
                 wins=delta.count(1), losses=delta.count(-1), common_acquired=len(time_diff),
@@ -70,7 +77,7 @@ def paired(folder, c):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["pilot","full","holdout"], nargs="?", default="pilot")
-    parser.add_argument("--out", type=Path, default=Path("runs/b23"))
+    parser.add_argument("--out", type=Path, default=Path("runs/b23_soft"))
     a = parser.parse_args()
     torch.set_num_threads(1)
     c = protocol(a.mode)

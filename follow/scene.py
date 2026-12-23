@@ -48,6 +48,9 @@ class LongCampaign(Plant):
         self.gap = torch.full((self.n,), float(c["gap"]), device=device)
         self.near_limit = world["min_range"]
         self.max_speed_sq = world["speed_limit"] ** 2
+        self.soft_speed = c.get("soft_speed")
+        if self.soft_speed:
+            self.over_ticks = torch.zeros_like(self.age)
         w, h = camera["resolution"]
         self.res = torch.tensor([w, h], device=device)
         self.projection = tuple(
@@ -271,11 +274,18 @@ class LongCampaign(Plant):
             )
 
         self.outside = outside(self.u.pos) | outside(target)
+        speed_sq = self.u.vel.square().sum(1)
+        self.over = speed_sq > self.max_speed_sq
+        self.speed_bad = self.over
+        if self.soft_speed:
+            self.over_ticks = torch.where(self.over, self.over_ticks + 1, 0)
+            self.hard = speed_sq > self.soft_speed["hard_mps"] ** 2
+            self.speed_bad = self.hard | (self.over_ticks >= self.soft_speed["ticks"])
         bad = (
             self.outside | ~self.visible | (self.range < self.near_limit)
             | (self.err > self.error_limit)
             | ((self.u.pos - self.ref).square().sum(1) > self.max_error_sq)
-            | (self.u.vel.square().sum(1) > self.max_speed_sq)
+            | self.speed_bad
             | (self.u.rot[:, 2, 2] < 0.866) | (self.u.rot[:, 0, 0] < 0.7)
         )
         progress = ((prev - self.err) / self.dt).clamp(-6, 6)
@@ -302,6 +312,8 @@ class LongCampaign(Plant):
         if self.fleet:
             self.fleet.pending |= mask
         self.ref = torch.where(mask[:, None], self.start, self.ref)
+        if self.soft_speed:
+            self.over_ticks.masked_fill_(mask, 0)
         self.age.masked_fill_(mask, 0)
         self.wind.masked_fill_(mask, 0.0)
         self.buffer.masked_fill_(mask[None, :, None], 0.0)

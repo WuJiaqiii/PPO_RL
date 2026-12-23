@@ -18,13 +18,13 @@ REASONS = (
 )
 
 
-def failures(e, bad):
+def failures(e, bad, strict=False):
     conditions = [
         ~e.visible,
         e.range < e.near_limit,
         e.outside,
         e.err > e.error_limit,
-        e.u.vel.square().sum(1) > e.max_speed_sq,
+        e.over if strict else e.speed_bad,
         e.u.rot[:, 2, 2] < 0.866,
         e.u.rot[:, 0, 0] < 0.7,
     ]
@@ -140,6 +140,11 @@ def evaluate(c, models, seed, device, validation=False):
     )
     flight = Flight(c, e)
     clock = Clock(p, e.age, validation)
+    if e.soft_speed:
+        strict = Clock(p, e.age, validation)
+        total = torch.zeros_like(e.age)
+        longest = torch.zeros_like(e.age)
+        hard = torch.zeros_like(e.age)
     per = e.n // len(models)
     nets = [
         (slice(i * per, (i + 1) * per), net)
@@ -155,20 +160,29 @@ def evaluate(c, models, seed, device, validation=False):
         else:
             bad = flight.step()
         good = (e.err < c["tolerance"]) & ((e.box[:, :2] - 0.5).norm(dim=1) < 0.1)
-        clock.update(
-            good,
-            e.err,
-            bad,
-            failures(e, bad),
-            e.u.vel.norm(dim=1),
-            e.u.rot[:, 2, 2].clamp(-1, 1).acos().rad2deg(),
-        )
+        speed = e.u.vel.norm(dim=1)
+        tilt = e.u.rot[:, 2, 2].clamp(-1, 1).acos().rad2deg()
+        if e.soft_speed:
+            strict_bad = bad | e.over
+            strict.update(good, e.err, strict_bad, failures(e, strict_bad, True), speed, tilt)
+            t = clock.tick + 1
+            active = (clock.first_bad > t) & torch.where(
+                clock.enter > 0, t <= clock.enter + clock.windows[-1], t <= clock.deadline)
+            total += active & e.over
+            longest = torch.maximum(longest, torch.where(active, e.over_ticks, 0))
+            hard += active & e.hard
+        clock.update(good, e.err, bad, failures(e, bad), speed, tilt)
         if (i + 1) % (p["progress_s"] * 50) == 0:
             print(
                 f"  {seed}  {(i+1)//50}/{e.horizon//50} s   acquired {(clock.enter>0).sum().item()}/{e.n}",
                 flush=True,
             )
     metrics = clock.metrics()
+    if e.soft_speed:
+        metrics.update(over_s=total * e.dt, max_over_s=longest * e.dt, hard_hit=hard)
+        for k, v in strict.metrics().items():
+            if k in ("failure", "seconds", "peak_speed") or k.startswith("success_"):
+                metrics["strict_" + k] = v
     arr = torch.stack(list(metrics.values()), 1).cpu()
     if not torch.isfinite(arr).all():
         raise FloatingPointError("nonfinite evaluation")
@@ -178,6 +192,8 @@ def evaluate(c, models, seed, device, validation=False):
         name, profile, d = blocks[block // 2]
         m = dict(zip(metrics, values))
         m["failure"] = (*REASONS, "timeout")[int(m["failure"])]
+        if e.soft_speed:
+            m["strict_failure"] = (*REASONS, "timeout")[int(m["strict_failure"])]
         if not m["acquired"]:
             m["acquired_s"] = ""
         for w in clock.windows:
