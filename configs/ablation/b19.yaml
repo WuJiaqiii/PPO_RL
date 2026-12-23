@@ -1,0 +1,15 @@
+extends: b18.yaml
+campaign:
+  seconds: 120
+  warmup_s: 20
+  samples: 12
+  development: [390101, 390102, 390103, 390104]
+  heldout: [399101, 399102, 399103, 399104]
+  # Both starts are simulated for each independent motion draw.
+  families: [retain, surge, turns, climb, stopgo, mixed, load, delay]
+  unseen: [crossover, shifted]
+  candidates: [M5, M6, M7, F7, D7, FD7]
+  fast_tau: 0.08
+  extra_damping: 0.20
+  min_complete: 0.99
+  min_retain: 0.98
