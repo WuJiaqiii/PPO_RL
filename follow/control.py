@@ -23,6 +23,13 @@ class Flight:
         self.e = e
         self.cfg = c["control"]
         self.bound = e.u.pos.new_tensor(self.cfg["residual_bound"])
+        self.speed_plan = c.get("speed_plan")
+        if self.speed_plan:
+            # LongCampaign stores consecutive lanes per (controller, profile, depth).
+            plans = [self.speed_plan[name] for name, _, _ in e.blocks]
+            self.speed_params = e.u.pos.new_tensor(plans).repeat_interleave(
+                e.n // len(plans), dim=0
+            )
         self.cap = 5 * math.sin(math.radians(self.cfg["tilt_ref_deg"]))
         self.normal = 5 * math.sin(math.radians(self.cfg["loaded_ref_deg"]))
         self.loaded = 5 * math.sin(math.radians(self.cfg["loaded_deg"]))
@@ -93,6 +100,20 @@ class Flight:
         lo, hi = band
         return ((x - lo) / (hi - lo)).clamp(0.0, 1.0)
 
+    def speed_budget(self, v):
+        if not self.speed_plan:
+            return self.cfg["reference_mps"] ** 2
+        base, lead, trigger, gain, floor = self.speed_params.split(1, dim=1)
+        # Estimated NED acceleration from measured thrust and filtered load.
+        # Ignore deceleration to avoid releasing the correction prematurely.
+        acceleration = self.f - self.load
+        acceleration[:, 2] += 9.81
+        speed = v.norm(dim=1, keepdim=True)
+        along = (v * acceleration).sum(1, keepdim=True) / speed.clamp_min(0.5)
+        forecast = speed + lead * along.clamp(0, 6)
+        reduction = gain * (forecast - trigger).clamp_min(0)
+        return torch.maximum(base - reduction, floor).square()
+
     def command(self):
         o = self.current
         v = o[:, 3:6]
@@ -100,7 +121,7 @@ class Flight:
         # Leave headroom for vertical motion and for the acceleration feed-forward.
         ref = self.target[:, :2] - (0.48 / 1.1) * o[:, :2]
         vz = torch.maximum(v[:, 2:].abs(), self.target[:, 2:].abs())
-        budget = (self.cfg["reference_mps"] ** 2 - vz.square()).clamp_min(0).sqrt()
+        budget = (self.speed_budget(v) - vz.square()).clamp_min(0).sqrt()
         scale = (budget / ref.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1.0)
         correction = ref * (1.0 - scale) * (1.1 / 0.48)
         xy = o[:, :2] + correction
