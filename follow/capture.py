@@ -529,7 +529,10 @@ class FixedWingCaptureFlight(CaptureFlight):
             elif self.guidance == "apn":
                 a_normal = a_apn
             else:
-                a_normal = torch.where(near[:, None], a_terminal, a_apn)
+                # The terminal relative-velocity term is intentionally lateral;
+                # using it as a vertical PN signal is unstable in the current
+                # lift/pitch loop.  Use the APN vertical component instead.
+                a_normal = a_apn
             vertical = self.pn_vertical_gain * torch.atan2(-a_normal[:, 2], torch.full_like(a_normal[:, 2], 9.81))
             gamma_des = (gamma_des + vertical).clamp(-0.45, 0.45)
         if self.guidance != "pd":
