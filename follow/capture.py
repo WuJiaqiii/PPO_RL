@@ -395,6 +395,8 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.fov_pan_margin = math.radians(float(self.capture.get("fov_pan_margin_deg", 65.0)))
         self.fov_tilt_margin = math.radians(float(self.capture.get("fov_tilt_margin_deg", 45.0)))
         self.heading_gain = float(self.capture.get("heading_gain", 0.15))
+        self.bearing_gain = float(self.capture.get("bearing_gain", 0.0))
+        self.bearing_pitch_gain = float(self.capture.get("bearing_pitch_gain", 0.0))
 
     @staticmethod
     def _euler(r):
@@ -486,17 +488,17 @@ class FixedWingCaptureFlight(CaptureFlight):
                 torch.minimum(speed_des, speed_cap),
                 speed_des,
             )
+        R_body = self.e.u.rot
+        r_body = torch.bmm(
+            R_body.transpose(1, 2), (-self.raw).unsqueeze(2)
+        ).squeeze(2)
+        az = torch.atan2(r_body[:, 1], r_body[:, 0])
+        el = torch.atan2(
+            r_body[:, 2], r_body[:, :2].norm(dim=1).clamp_min(1e-6)
+        )
         if self.fov_assist_gain > 0.0 and getattr(self.e, "camera_mode", "world") in (
             "body", "gimbal", "gimbal_servo"
         ):
-            R_body = self.e.u.rot
-            r_body = torch.bmm(
-                R_body.transpose(1, 2), (-self.raw).unsqueeze(2)
-            ).squeeze(2)
-            az = torch.atan2(r_body[:, 1], r_body[:, 0])
-            el = torch.atan2(
-                r_body[:, 2], r_body[:, :2].norm(dim=1).clamp_min(1e-6)
-            )
             pan_err = az - az.clamp(-self.fov_pan_margin, self.fov_pan_margin)
             tilt_err = el - el.clamp(-self.fov_tilt_margin, self.fov_tilt_margin)
             fov_body = torch.stack(
