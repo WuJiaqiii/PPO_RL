@@ -1,0 +1,41 @@
+{
+  "seed": 429101,
+  "family": "turns",
+  "profile": "ideal",
+  "depth": 150.0,
+  "camera_mode": "gimbal_servo",
+  "target_speed_mps": 100.0,
+  "initial_speed_mps": null,
+  "initial_attitude_deg": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "captured": true,
+  "bad": false,
+  "timed_out": false,
+  "ticks": 419,
+  "seconds": 8.36,
+  "capture_time_s": 8.36,
+  "min_range_m": 0.9240832924842834,
+  "max_speed_mps": 123.60977935791016,
+  "max_target_speed_mps": 100.0075374683249,
+  "max_load_g": 6.120545669985004,
+  "max_normal_load_g": 6.101446602712275,
+  "max_tilt_deg": 54.827606201171875,
+  "min_fov_margin": 0.35023292899131775,
+  "visible_fraction": 1.0,
+  "artifacts": [
+    "camera.gif",
+    "camera.mp4",
+    "camera_contact.png",
+    "dashboard.png",
+    "load_factor.png",
+    "speed.png",
+    "summary.json",
+    "telemetry.csv",
+    "trajectory3d.gif",
+    "trajectory3d.mp4",
+    "trajectory3d_final.png"
+  ]
+}

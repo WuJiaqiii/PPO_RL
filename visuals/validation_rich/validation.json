@@ -1,0 +1,132 @@
+{
+  "nominal": {
+    "n": 75,
+    "captured": 75,
+    "rate": 1.0,
+    "ci95": [
+      0.9512744540953,
+      1.0
+    ],
+    "median_capture_s": 8.52,
+    "mean_min_distance": 0.9002482024828593,
+    "peak_speed": 124.6397933959961,
+    "peak_tilt": 55.797279357910156,
+    "failures": {}
+  },
+  "target110": {
+    "n": 75,
+    "captured": 75,
+    "rate": 1.0,
+    "ci95": [
+      0.9512744540953,
+      1.0
+    ],
+    "median_capture_s": 16.2,
+    "mean_min_distance": 0.9666254536310832,
+    "peak_speed": 124.84098052978516,
+    "peak_tilt": 56.66453552246094,
+    "failures": {}
+  },
+  "init80": {
+    "n": 75,
+    "captured": 75,
+    "rate": 1.0,
+    "ci95": [
+      0.9512744540953,
+      1.0
+    ],
+    "median_capture_s": 11.120000000000001,
+    "mean_min_distance": 0.8805836399396261,
+    "peak_speed": 124.58921813964844,
+    "peak_tilt": 59.300865173339844,
+    "failures": {}
+  },
+  "init120": {
+    "n": 75,
+    "captured": 69,
+    "rate": 0.92,
+    "ci95": [
+      0.8362501593344202,
+      0.9628203821056319
+    ],
+    "median_capture_s": 7.48,
+    "mean_min_distance": 1.0886525400479634,
+    "peak_speed": 124.9600601196289,
+    "peak_tilt": 58.80914306640625,
+    "failures": {
+      "visibility": 6
+    }
+  },
+  "roll20": {
+    "n": 75,
+    "captured": 75,
+    "rate": 1.0,
+    "ci95": [
+      0.9512744540953,
+      1.0
+    ],
+    "median_capture_s": 8.52,
+    "mean_min_distance": 0.8921916206677755,
+    "peak_speed": 124.78558349609375,
+    "peak_tilt": 58.26363754272461,
+    "failures": {}
+  },
+  "pitch20": {
+    "n": 75,
+    "captured": 75,
+    "rate": 1.0,
+    "ci95": [
+      0.9512744540953,
+      1.0
+    ],
+    "median_capture_s": 8.620000000000001,
+    "mean_min_distance": 0.8930523769060771,
+    "peak_speed": 124.7950210571289,
+    "peak_tilt": 59.632049560546875,
+    "failures": {}
+  },
+  "offset2": {
+    "n": 75,
+    "captured": 75,
+    "rate": 1.0,
+    "ci95": [
+      0.9512744540953,
+      1.0
+    ],
+    "median_capture_s": 8.56,
+    "mean_min_distance": 0.891396164894104,
+    "peak_speed": 124.83326721191406,
+    "peak_tilt": 59.611412048339844,
+    "failures": {}
+  },
+  "wind10": {
+    "n": 75,
+    "captured": 75,
+    "rate": 1.0,
+    "ci95": [
+      0.9512744540953,
+      1.0
+    ],
+    "median_capture_s": 8.52,
+    "mean_min_distance": 0.8921132469177246,
+    "peak_speed": 124.63404083251953,
+    "peak_tilt": 56.40898132324219,
+    "failures": {}
+  },
+  "_combined": {
+    "n": 600,
+    "captured": 594,
+    "rate": 0.99,
+    "ci95": [
+      0.9783561648617455,
+      0.9954091404766082
+    ],
+    "median_capture_s": 8.89,
+    "mean_min_distance": 0.9256079056859017,
+    "peak_speed": 124.9600601196289,
+    "peak_tilt": 59.632049560546875,
+    "failures": {
+      "visibility": 6
+    }
+  }
+}

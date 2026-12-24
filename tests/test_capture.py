@@ -90,6 +90,24 @@ class CaptureTask(unittest.TestCase):
         self.assertAlmostEqual(lo, 0.975, places=3)
         self.assertEqual(hi, 1.0)
 
+    @unittest.skipUnless(
+        __import__("importlib").util.find_spec("matplotlib")
+        and __import__("importlib").util.find_spec("PIL"),
+        "visualization dependencies not installed",
+    )
+    def test_camera_projection_math(self):
+        import numpy as np
+        from follow.visualize import _project
+
+        own = np.zeros(3)
+        target = np.array([10.0, 1.0, 1.0])
+        u, v, ru, rv, w, h = _project(target, own, np.eye(3), 0.3, 0.5, 0.8888889, 1920, 1080)
+        self.assertAlmostEqual(u, 0.55, places=5)
+        self.assertAlmostEqual(v, 0.58888889, places=4)
+        self.assertAlmostEqual(ru, 14.4, places=2)
+        self.assertGreater(w, 0)
+        self.assertGreater(h, 0)
+
     def test_batch30_variants(self):
         import batch30
 
