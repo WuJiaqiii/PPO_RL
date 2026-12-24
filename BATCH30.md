@@ -256,12 +256,14 @@ done
 
 当前 base config 的 `fit` 只有 8 次更新；正式训练前先复制 `configs/capture_fixedwing.yaml` 调整 `long_range.fit` 的 rounds/chunks。
 
+每个训练种子必须使用不同的 `--out`，否则 `manifest.json` 锁会阻止第二个训练种子写同一目录。
+
 ```bash
 for seed in 3001 3002 3003; do
   python -u batch30.py all \
     --variant e3_ppo \
     --train-seed "$seed" \
-    --out "$OUT" \
+    --out "runs/b30_ablation_e3_s${seed}" \
     --seeds $SEEDS
 done
 ```
@@ -273,10 +275,12 @@ for seed in 3001 3002 3003; do
   python -u batch30.py all \
     --variant e3_ppo_pd \
     --train-seed "$seed" \
-    --out "$OUT" \
+    --out "runs/b30_ablation_e3_s${seed}" \
     --seeds $SEEDS
 done
 ```
+
+E3 正式训练前，请把 `configs/capture_fixedwing.yaml` 的 `long_range.fit` 从 8 次更新提高到所需规模；或者复制配置文件并通过 `--config` 指定。
 
 查看变体：
 
