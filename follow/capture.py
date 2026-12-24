@@ -196,8 +196,23 @@ class CaptureFlight:
         a_des = self.vel_gain * (v_des - v) + self.target_acc
         a_des = a_des * (self.max_accel / a_des.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1.0)
 
-        # Plant model: a = thrust_vec + [0,0,g] + drag_acc.
-        drag = float(self.airframe.get("drag", 0.0)) * v * v.norm(dim=1, keepdim=True)
+        # Plant model: a = thrust_vec + [0,0,g] + drag_acc.  The Torch
+        # high-speed model uses isotropic drag; AirLib uses six body-fixed
+        # drag faces (the streamlined high-speed model).  Compensate the
+        # matching drag so the attitude/thrust loop sees the same plant.
+        if getattr(self.e, "fleet", None) is not None:
+            body_v = torch.bmm(self.e.u.rot.transpose(1, 2), v.unsqueeze(2)).squeeze(2)
+            areas = self.airframe.get("airlib_drag_areas", [0.01868, 0.02048, 0.01868])
+            k = (
+                0.5
+                * 1.225
+                * 0.325
+                * torch.tensor(areas, device=v.device, dtype=v.dtype)
+            )
+            drag_body = k * body_v.abs() * body_v
+            drag = torch.bmm(self.e.u.rot, drag_body.unsqueeze(2)).squeeze(2)
+        else:
+            drag = float(self.airframe.get("drag", 0.0)) * v * v.norm(dim=1, keepdim=True)
         force = a_des - torch.stack(
             (torch.zeros_like(v[:, 0]), torch.zeros_like(v[:, 0]), torch.full_like(v[:, 0], 9.81)),
             dim=1,

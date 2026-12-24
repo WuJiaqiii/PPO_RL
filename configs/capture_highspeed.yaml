@@ -46,6 +46,7 @@ airframe:
   thrust_max: 34.335
   drag: 0.00372
   airlib_drag_index: 0.1
+  airlib_drag_areas: [0.01868, 0.02048, 0.01868]
   mass: 1.0
   tau_rate: 0.04
   tau_thrust: 0.04
