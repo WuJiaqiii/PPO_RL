@@ -9,6 +9,7 @@ import math
 import torch
 
 from .scene import LongCampaign, conditions
+from .guidance import approach_speed_limit, body_los, los_terms, vertical_pn
 
 
 REASONS = (
@@ -429,19 +430,10 @@ class FixedWingCaptureFlight(CaptureFlight):
         hdg_err = self._wrap(psi_des - psi)
         a_vel = self.vel_gain * (v_des - v)
         a_pd = a_vel + self.target_acc
-        r = -self.raw
-        R = r.norm(dim=1).clamp_min(1.0)
-        rhat = r / R[:, None]
-        v_rel = self.target_velocity - v
-        closing = -(v_rel * rhat).sum(1)
-        omega = torch.cross(r, v_rel, dim=1) / R.square()[:, None]
-        a_pn = (
-            self.pn_gain
-            * closing[:, None]
-            * torch.cross(omega, rhat, dim=1)
+        R, rhat, v_rel, closing, a_pn, a_apn = los_terms(
+            self.raw, v, self.target_velocity, self.target_acc,
+            self.pn_gain, self.apn_target_gain,
         )
-        a_t_perp = self.target_acc - (self.target_acc * rhat).sum(1, keepdim=True) * rhat
-        a_apn = a_pn + self.apn_target_gain * a_t_perp
         near = R < self.terminal_range
         closing_des = (R / max(self.terminal_time, 0.1)).clamp(
             self.terminal_min_closing, self.terminal_max_closing
@@ -482,23 +474,17 @@ class FixedWingCaptureFlight(CaptureFlight):
                 # using it as a vertical PN signal is unstable in the current
                 # lift/pitch loop.  Use the APN vertical component instead.
                 a_normal = a_apn
-            vertical = self.pn_vertical_gain * torch.atan2(-a_normal[:, 2], torch.full_like(a_normal[:, 2], 9.81))
+            vertical = vertical_pn(a_normal, self.pn_vertical_gain)
             gamma_des = (gamma_des + vertical).clamp(-0.45, 0.45)
         if self.guidance != "pd":
             a_guid = a_guid * (
                 self.max_accel / a_guid.norm(dim=1, keepdim=True).clamp_min(1e-6)
             ).clamp_max(1.0)
         if self.approach_speed_control:
-            closing_cap = torch.full_like(R, self.approach_margin)
-            if self.approach_closing_time > 0.0:
-                closing_cap = (R / self.approach_closing_time).clamp_max(
-                    self.approach_margin
-                )
-            speed_cap = self.target_velocity.norm(dim=1) + closing_cap
-            speed_des = torch.where(
-                R < self.approach_range,
-                torch.minimum(speed_des, speed_cap),
-                speed_des,
+            speed_des = approach_speed_limit(
+                speed_des, R, self.target_velocity.norm(dim=1),
+                self.approach_margin, self.approach_range,
+                self.approach_closing_time,
             )
         if self.overspeed_brake and self.overspeed_climb > 0.0:
             braking = (
@@ -506,13 +492,7 @@ class FixedWingCaptureFlight(CaptureFlight):
             ).clamp(0.0, 1.0)
             gamma_des = (gamma_des + braking * self.overspeed_climb).clamp(-0.45, 0.45)
         R_body = self.e.u.rot
-        r_body = torch.bmm(
-            R_body.transpose(1, 2), (-self.raw).unsqueeze(2)
-        ).squeeze(2)
-        az = torch.atan2(r_body[:, 1], r_body[:, 0])
-        el = torch.atan2(
-            r_body[:, 2], r_body[:, :2].norm(dim=1).clamp_min(1e-6)
-        )
+        _, az, el = body_los(self.raw, R_body)
         if self.fov_assist_gain > 0.0 and getattr(self.e, "camera_mode", "world") in (
             "body", "gimbal", "gimbal_servo"
         ):

@@ -310,54 +310,24 @@ class LongCampaign(Plant):
                 front = rel_body[:, 0] > 0
                 gimbal_ok = None
             elif self.camera_mode == "gimbal_servo":
-                pan_des = torch.atan2(rel_body[:, 1], rel_body[:, 0])
-                tilt_des = torch.atan2(
-                    rel_body[:, 2], rel_body[:, :2].norm(dim=1).clamp_min(1e-6)
-                )
-                err_pan = torch.atan2(
-                    torch.sin(pan_des - self.gimbal_pan_angle),
-                    torch.cos(pan_des - self.gimbal_pan_angle),
-                )
-                err_tilt = tilt_des - self.gimbal_tilt_angle
-                ff_pan = torch.atan2(
-                    torch.sin(pan_des - self.gimbal_pan_des_prev),
-                    torch.cos(pan_des - self.gimbal_pan_des_prev),
-                ) / self.dt
-                ff_tilt = (tilt_des - self.gimbal_tilt_des_prev) / self.dt
-                ff_pan = torch.where(self.gimbal_ff_init, ff_pan, torch.zeros_like(ff_pan))
-                ff_tilt = torch.where(self.gimbal_ff_init, ff_tilt, torch.zeros_like(ff_tilt))
-                rate_pan_cmd = (
-                    self.gimbal_servo_gain * err_pan + self.gimbal_ff_gain * ff_pan
-                ).clamp(-self.gimbal_servo_rate, self.gimbal_servo_rate)
-                rate_tilt_cmd = (
-                    self.gimbal_servo_gain * err_tilt + self.gimbal_ff_gain * ff_tilt
-                ).clamp(-self.gimbal_servo_rate, self.gimbal_servo_rate)
-                self.gimbal_pan_des_prev = pan_des
-                self.gimbal_tilt_des_prev = tilt_des
-                self.gimbal_ff_init = torch.ones_like(self.gimbal_ff_init)
-                self.gimbal_pan_rate = (
-                    self.gimbal_pan_rate
-                    + (rate_pan_cmd - self.gimbal_pan_rate).clamp(
-                        -self.gimbal_servo_accel * self.dt,
-                        self.gimbal_servo_accel * self.dt,
-                    )
-                )
-                self.gimbal_tilt_rate = (
-                    self.gimbal_tilt_rate
-                    + (rate_tilt_cmd - self.gimbal_tilt_rate).clamp(
-                        -self.gimbal_servo_accel * self.dt,
-                        self.gimbal_servo_accel * self.dt,
-                    )
-                )
-                new_pan = self.gimbal_pan_angle + self.gimbal_pan_rate * self.dt
-                new_tilt = self.gimbal_tilt_angle + self.gimbal_tilt_rate * self.dt
-                self.gimbal_pan_angle = new_pan.clamp(-self.gimbal_pan, self.gimbal_pan)
-                self.gimbal_tilt_angle = new_tilt.clamp(-self.gimbal_tilt, self.gimbal_tilt)
-                self.gimbal_pan_rate = torch.where(
-                    new_pan.abs() >= self.gimbal_pan, torch.zeros_like(self.gimbal_pan_rate), self.gimbal_pan_rate
-                )
-                self.gimbal_tilt_rate = torch.where(
-                    new_tilt.abs() >= self.gimbal_tilt, torch.zeros_like(self.gimbal_tilt_rate), self.gimbal_tilt_rate
+                pan_des, tilt_des = desired_angles(rel_body)
+                (
+                    self.gimbal_pan_angle,
+                    self.gimbal_tilt_angle,
+                    self.gimbal_pan_rate,
+                    self.gimbal_tilt_rate,
+                    self.gimbal_pan_des_prev,
+                    self.gimbal_tilt_des_prev,
+                    self.gimbal_ff_init,
+                ) = servo_step(
+                    self.gimbal_pan_angle, self.gimbal_tilt_angle,
+                    self.gimbal_pan_rate, self.gimbal_tilt_rate,
+                    pan_des, tilt_des,
+                    self.gimbal_pan_des_prev, self.gimbal_tilt_des_prev,
+                    self.gimbal_ff_init, self.dt,
+                    self.gimbal_pan, self.gimbal_tilt,
+                    self.gimbal_servo_rate, self.gimbal_servo_accel,
+                    self.gimbal_servo_gain, self.gimbal_ff_gain,
                 )
                 cp, sp = torch.cos(self.gimbal_pan_angle), torch.sin(self.gimbal_pan_angle)
                 ct, st = torch.cos(self.gimbal_tilt_angle), torch.sin(self.gimbal_tilt_angle)
