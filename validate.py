@@ -41,6 +41,11 @@ CONDITIONS = {
         "gimbal_servo_gain": 6.0,
     }}},
     "visible25": {"capture": {"require_visible": True}},
+    "full_gimbal": {"world": {"camera": {
+        "gimbal_pan_deg": 180.0,
+        "gimbal_tilt_deg": 90.0,
+    }}},
+    "shadow": {"diagnostics": {"shadow": True}},
 }
 
 SUITES = {
@@ -51,6 +56,7 @@ SUITES = {
     "visibility": ["visible25"],
     "delay": ["delay1", "delay2"],
     "reacquire": ["nominal"],
+    "state_ref": ["full_gimbal", "shadow"],
     "all": list(CONDITIONS),
 }
 
