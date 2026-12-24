@@ -34,6 +34,34 @@ VARIANTS = {
     "e2_gimbal_apn": {"world": {"camera": {"mode": "gimbal"}}, "capture": {"guidance": "apn"}},
     "e2_gimbal_pn": {"world": {"camera": {"mode": "gimbal"}}, "capture": {"guidance": "pn"}},
     "e2_gimbal_pp": {"world": {"camera": {"mode": "gimbal"}}, "capture": {"guidance": "pp"}},
+    "e2_gimbal_apn_speed": {
+        "world": {"camera": {"mode": "gimbal"}},
+        "capture": {"guidance": "apn", "approach_speed_control": True},
+    },
+    "e2_gimbal_apn_fov3": {
+        "world": {"camera": {"mode": "gimbal"}},
+        "capture": {"guidance": "apn", "fov_assist_gain": 3.0},
+    },
+    "e2_gimbal_apn_fov6": {
+        "world": {"camera": {"mode": "gimbal"}},
+        "capture": {"guidance": "apn", "fov_assist_gain": 6.0},
+    },
+    "e2_gimbal_apn_speed_fov6": {
+        "world": {"camera": {"mode": "gimbal"}},
+        "capture": {"guidance": "apn", "approach_speed_control": True, "fov_assist_gain": 6.0},
+    },
+    "e2_servo_apn_ff": {
+        "world": {"camera": {"mode": "gimbal_servo", "gimbal_servo_feedforward": 1.0}},
+        "capture": {"guidance": "apn"},
+    },
+    "e2_servo_apn_ff_speed_fov6": {
+        "world": {"camera": {"mode": "gimbal_servo", "gimbal_servo_feedforward": 1.0}},
+        "capture": {"guidance": "apn", "approach_speed_control": True, "fov_assist_gain": 6.0},
+    },
+    "e2_servo_apn_fov6": {
+        "world": {"camera": {"mode": "gimbal_servo"}},
+        "capture": {"guidance": "apn", "fov_assist_gain": 6.0},
+    },
     "e2_gimbal_terminal_speed": {
         "world": {"camera": {"mode": "gimbal"}},
         "capture": {"guidance": "apn_terminal", "terminal_speed_control": True},

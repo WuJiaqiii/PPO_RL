@@ -19,6 +19,7 @@ world:
     gimbal_servo_rate_deg_s: 120
     gimbal_servo_accel_deg_s2: 600
     gimbal_servo_gain: 8.0
+    gimbal_servo_feedforward: 0.0
 gap: 0
 center_sigma_px: 0.25
 tolerance: 1.0
@@ -75,6 +76,12 @@ capture:
   speed_cap_mps: 125.0
   pn_vertical_gain: 0.5
   terminal_speed_control: false
+  approach_speed_control: false
+  approach_range_m: 30.0
+  approach_margin_mps: 5.0
+  fov_assist_gain: 0.0
+  fov_pan_margin_deg: 65.0
+  fov_tilt_margin_deg: 45.0
   reward:
     progress_weight: 0.02
     progress_cap_mps: 120.0

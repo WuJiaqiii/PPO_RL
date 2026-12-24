@@ -42,6 +42,7 @@ class LongCampaign(Plant):
         self.gimbal_servo_rate = float(np.radians(camera.get("gimbal_servo_rate_deg_s", 120.0)))
         self.gimbal_servo_accel = float(np.radians(camera.get("gimbal_servo_accel_deg_s2", 600.0)))
         self.gimbal_servo_gain = float(camera.get("gimbal_servo_gain", 8.0))
+        self.gimbal_ff_gain = float(camera.get("gimbal_servo_feedforward", 0.0))
         self.shadow = bool(c.get("diagnostics", {}).get("shadow", False))
         self.horizon = seconds * 50
         from .fixedwing_motion import draw as draw_fn
@@ -57,6 +58,9 @@ class LongCampaign(Plant):
         self.gimbal_tilt_angle = torch.zeros(self.n, device=device)
         self.gimbal_pan_rate = torch.zeros(self.n, device=device)
         self.gimbal_tilt_rate = torch.zeros(self.n, device=device)
+        self.gimbal_pan_des_prev = torch.zeros(self.n, device=device)
+        self.gimbal_tilt_des_prev = torch.zeros(self.n, device=device)
+        self.gimbal_ff_init = torch.zeros(self.n, dtype=torch.bool, device=device)
         self.camera_body_rot = (
             torch.eye(3, device=device).expand(self.n, 3, 3).clone()
         )
@@ -267,12 +271,22 @@ class LongCampaign(Plant):
                     torch.cos(pan_des - self.gimbal_pan_angle),
                 )
                 err_tilt = tilt_des - self.gimbal_tilt_angle
-                rate_pan_cmd = (self.gimbal_servo_gain * err_pan).clamp(
-                    -self.gimbal_servo_rate, self.gimbal_servo_rate
-                )
-                rate_tilt_cmd = (self.gimbal_servo_gain * err_tilt).clamp(
-                    -self.gimbal_servo_rate, self.gimbal_servo_rate
-                )
+                ff_pan = torch.atan2(
+                    torch.sin(pan_des - self.gimbal_pan_des_prev),
+                    torch.cos(pan_des - self.gimbal_pan_des_prev),
+                ) / self.dt
+                ff_tilt = (tilt_des - self.gimbal_tilt_des_prev) / self.dt
+                ff_pan = torch.where(self.gimbal_ff_init, ff_pan, torch.zeros_like(ff_pan))
+                ff_tilt = torch.where(self.gimbal_ff_init, ff_tilt, torch.zeros_like(ff_tilt))
+                rate_pan_cmd = (
+                    self.gimbal_servo_gain * err_pan + self.gimbal_ff_gain * ff_pan
+                ).clamp(-self.gimbal_servo_rate, self.gimbal_servo_rate)
+                rate_tilt_cmd = (
+                    self.gimbal_servo_gain * err_tilt + self.gimbal_ff_gain * ff_tilt
+                ).clamp(-self.gimbal_servo_rate, self.gimbal_servo_rate)
+                self.gimbal_pan_des_prev = pan_des
+                self.gimbal_tilt_des_prev = tilt_des
+                self.gimbal_ff_init = torch.ones_like(self.gimbal_ff_init)
                 self.gimbal_pan_rate = (
                     self.gimbal_pan_rate
                     + (rate_pan_cmd - self.gimbal_pan_rate).clamp(
@@ -509,6 +523,9 @@ class LongCampaign(Plant):
             self.gimbal_tilt_angle.masked_fill_(mask, 0.0)
             self.gimbal_pan_rate.masked_fill_(mask, 0.0)
             self.gimbal_tilt_rate.masked_fill_(mask, 0.0)
+            self.gimbal_pan_des_prev.masked_fill_(mask, 0.0)
+            self.gimbal_tilt_des_prev.masked_fill_(mask, 0.0)
+            self.gimbal_ff_init.masked_fill_(mask, False)
             self.camera_body_rot[mask] = torch.eye(
                 3, device=self.device, dtype=self.camera_body_rot.dtype
             )

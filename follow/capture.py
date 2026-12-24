@@ -388,6 +388,12 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.pp_closure = float(self.capture.get("pp_closure_mps", 20.0))
         self.pn_vertical_gain = float(self.capture.get("pn_vertical_gain", 0.5))
         self.terminal_speed_control = bool(self.capture.get("terminal_speed_control", False))
+        self.approach_speed_control = bool(self.capture.get("approach_speed_control", False))
+        self.approach_range = float(self.capture.get("approach_range_m", 30.0))
+        self.approach_margin = float(self.capture.get("approach_margin_mps", 5.0))
+        self.fov_assist_gain = float(self.capture.get("fov_assist_gain", 0.0))
+        self.fov_pan_margin = math.radians(float(self.capture.get("fov_pan_margin_deg", 65.0)))
+        self.fov_tilt_margin = math.radians(float(self.capture.get("fov_tilt_margin_deg", 45.0)))
 
     @staticmethod
     def _euler(r):
@@ -472,6 +478,40 @@ class FixedWingCaptureFlight(CaptureFlight):
             a_guid = a_guid * (
                 self.max_accel / a_guid.norm(dim=1, keepdim=True).clamp_min(1e-6)
             ).clamp_max(1.0)
+        if self.approach_speed_control:
+            speed_cap = self.target_velocity.norm(dim=1) + self.approach_margin
+            speed_des = torch.where(
+                R < self.approach_range,
+                torch.minimum(speed_des, speed_cap),
+                speed_des,
+            )
+        if self.fov_assist_gain > 0.0 and getattr(self.e, "camera_mode", "world") in (
+            "body", "gimbal", "gimbal_servo"
+        ):
+            R_body = self.e.u.rot
+            r_body = torch.bmm(
+                R_body.transpose(1, 2), (-self.raw).unsqueeze(2)
+            ).squeeze(2)
+            az = torch.atan2(r_body[:, 1], r_body[:, 0])
+            el = torch.atan2(
+                r_body[:, 2], r_body[:, :2].norm(dim=1).clamp_min(1e-6)
+            )
+            pan_err = az - az.clamp(-self.fov_pan_margin, self.fov_pan_margin)
+            tilt_err = el - el.clamp(-self.fov_tilt_margin, self.fov_tilt_margin)
+            fov_body = torch.stack(
+                (
+                    torch.zeros_like(az),
+                    self.fov_assist_gain * pan_err,
+                    self.fov_assist_gain * tilt_err,
+                ),
+                dim=1,
+            )
+            fov_world = torch.bmm(R_body, fov_body.unsqueeze(2)).squeeze(2)
+            a_guid = a_guid + fov_world
+            gamma_des = (
+                gamma_des
+                + torch.atan2(-fov_world[:, 2], torch.full_like(fov_world[:, 2], 9.81))
+            ).clamp(-0.45, 0.45)
         # Bank supplies the lateral acceleration; heading error is a fallback
         # when the target is nearly in line.
         bank_acc = torch.atan2(a_guid[:, 1], torch.full_like(a_guid[:, 1], 9.81))
