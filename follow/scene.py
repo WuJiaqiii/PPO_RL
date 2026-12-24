@@ -92,6 +92,9 @@ class LongCampaign(Plant):
         from .airlib import FixedWingFleet
         self.fleet = FixedWingFleet(self.n)
         self.wind_scale = c["wind_mps"]
+        self.ignore_visibility = bool(
+            c.get("capture", {}).get("require_visible", True) is False
+        )
         self.age = torch.zeros(self.n, dtype=torch.long, device=device)
         self.limits = torch.tensor(world["bounds_m"], device=device)
         self.gap = torch.full((self.n,), float(c["gap"]), device=device)
@@ -520,7 +523,9 @@ class LongCampaign(Plant):
             self.hard = speed_sq > self.soft_speed["hard_mps"] ** 2
             self.speed_bad = self.hard | (self.over_ticks >= self.soft_speed["ticks"])
         bad = (
-            self.outside | ((~self.visible) & (not self.shadow)) | (self.range < self.near_limit)
+            self.outside
+            | ((~self.visible) & (not self.shadow) & (not self.ignore_visibility))
+            | (self.range < self.near_limit)
             | (self.err > self.error_limit)
             | ((self.u.pos - self.ref).square().sum(1) > self.max_error_sq)
             | self.speed_bad
