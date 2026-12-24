@@ -445,7 +445,13 @@ class FixedWingCaptureFlight(CaptureFlight):
         gamma_des = torch.atan2(-v_des[:, 2], v_xy)
         phi, theta, psi = self._euler(self.e.u.rot)
         hdg_err = self._wrap(psi_des - psi)
-        bank_des = (self.bank_gain * hdg_err).clamp(-self.max_bank, self.max_bank)
+        a_des = self.vel_gain * (v_des - v) + self.target_acc
+        # Bank supplies the lateral acceleration; heading error is a fallback
+        # when the target is nearly in line.
+        bank_acc = torch.atan2(a_des[:, 1], torch.full_like(a_des[:, 1], 9.81))
+        bank_des = (self.bank_gain * bank_acc + 0.15 * hdg_err).clamp(
+            -self.max_bank, self.max_bank
+        )
         # Pitch must include the angle of attack needed for level lift, otherwise
         # the aircraft slowly sinks and leaves the camera's vertical field.
         q_dyn_area = 0.5 * 1.225 * v.norm(dim=1).square().clamp_min(400.0) * self.wing_area
