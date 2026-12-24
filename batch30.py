@@ -70,6 +70,7 @@ VARIANTS = {
     },
     "stress_target90": {"campaign": {"target_speed_mps": 90.0}},
     "stress_target110": {"campaign": {"target_speed_mps": 110.0}},
+    "stress_target110_m8": {"campaign": {"target_speed_mps": 110.0}, "capture": {"approach_margin_mps": 8.0}},
     "stress_init80": {"campaign": {"initial_speed_mps": 80.0}},
     "stress_init120": {"campaign": {"initial_speed_mps": 120.0}},
     "stress_yaw30": {"campaign": {"initial_attitude_deg": [0.0, 0.0, 30.0]}},
