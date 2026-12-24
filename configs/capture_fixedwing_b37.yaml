@@ -78,7 +78,6 @@ capture:
   velocity_gain: 1.8
   attitude_gain: 3.0
   max_bank_deg: 60.0
-  bank_gain: 1.2
   pitch_gain: 1.0
   speed_gain: 0.1
   throttle_min: 0.15
