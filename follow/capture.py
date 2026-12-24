@@ -401,6 +401,7 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.overspeed_deadband = float(self.capture.get("overspeed_deadband_mps", 2.0))
         self.overspeed_scale = float(self.capture.get("overspeed_scale_mps", 10.0))
         self.overspeed_climb = float(self.capture.get("overspeed_climb_rad", 0.0))
+        self.approach_closing_time = float(self.capture.get("approach_closing_time_s", 0.0))
 
     @staticmethod
     def _euler(r):
@@ -487,7 +488,12 @@ class FixedWingCaptureFlight(CaptureFlight):
                 self.max_accel / a_guid.norm(dim=1, keepdim=True).clamp_min(1e-6)
             ).clamp_max(1.0)
         if self.approach_speed_control:
-            speed_cap = self.target_velocity.norm(dim=1) + self.approach_margin
+            closing_cap = torch.full_like(self.approach_range, self.approach_margin)
+            if self.approach_closing_time > 0.0:
+                closing_cap = (R / self.approach_closing_time).clamp_max(
+                    self.approach_margin
+                )
+            speed_cap = self.target_velocity.norm(dim=1) + closing_cap
             speed_des = torch.where(
                 R < self.approach_range,
                 torch.minimum(speed_des, speed_cap),
