@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #include <mutex>
 #include "physics/FastPhysicsEngine.hpp"
@@ -330,8 +331,17 @@ int step_fixedwing_fleet(FixedWingFleet* f, float* state, const float* inputs,
             body->wind = Vector3r(0.f, inputs[6 * i + 4], 0.f);
             body->advance(inputs + 6 * i, state + 19 * i);
             for (int j = 0; j < 19; ++j)
-                if (!std::isfinite(state[19 * i + j])) return i + 1;
-        } catch (...) { return i + 1; }
+                if (!std::isfinite(state[19 * i + j])) {
+                    std::fprintf(stderr, "fixedwing nonfinite lane %zu index %d\n", i, j);
+                    return i + 1;
+                }
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "fixedwing exception lane %zu: %s\n", i, e.what());
+            return i + 1;
+        } catch (...) {
+            std::fprintf(stderr, "fixedwing unknown exception lane %zu\n", i);
+            return i + 1;
+        }
     }
     return 0;
 }
