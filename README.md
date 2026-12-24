@@ -1,7 +1,7 @@
 # 高速固定翼 1 m 球首次进入捕获
 
 当前分支：`experiment/b30-fixedwing-guidance-ablations`  
-当前版本：31.0.0
+当前版本：33.0.0
 
 本分支只保留当前固定翼实验栈：AirLib 高速固定翼、100 m/s 目标、125 m/s 速度上限、10 km 场地、1 m 球首次进入、视觉/云台 FOV 与制导消融。
 
@@ -25,11 +25,12 @@
 | gimbal + APN 3D | **69/75（92.0%）** |
 | gimbal_servo + APN 3D（B31） | 59/75（78.7%） |
 | gimbal_servo + feedforward（B32） | 63/75（84.0%） |
-| gimbal_servo fast + feedforward（B32） | **65/75（86.7%）** |
+| gimbal_servo fast + feedforward（B32） | 65/75（86.7%） |
+| **B33 早期减速 + 快伺服 + 前馈** | **150/150（100%，10 种子）** |
 | gimbal + terminal | 61/75（81.3%） |
 | gimbal + PP | 25/75（33.3%） |
 
-当前最佳解析组合：**gimbal + APN 3D**；真实伺服云台最佳为 **gimbal_servo fast + feedforward + APN 3D（86.7%）**。剩余失败主要集中在 `turns` 和 `mixed`，终端模式暂时不如直接 APN。
+当前最佳解析组合：**B33：3D APN + gimbal_servo fast/feedforward + 早期减速 100 m/+8 m/s + 云台预指向（主测试 100%）**。剩余失败主要集中在 `turns` 和 `mixed`，终端模式暂时不如直接 APN。
 
 ## 安装与构建
 
@@ -53,16 +54,18 @@ python batch30.py --list-variants
 关键命令：
 
 ```bash
-# gimbal + 3D APN
+# B33 主测试
 python -u batch30.py full \
-  --variant e2_gimbal_apn \
-  --out runs/b31 \
-  --seeds 429101 429102 429103 429104 429105
+  --config configs/capture_fixedwing_b33.yaml \
+  --variant b33_best \
+  --out runs/b33_main \
+  --seeds 429101 429102 429103 429104 429105 429106 429107 429108 429109 429110
 
-# 真实伺服云台 + 3D APN
+# 扩展条件
 python -u batch30.py full \
-  --variant e2_servo_apn \
-  --out runs/b31 \
+  --config configs/capture_fixedwing_b33.yaml \
+  --variant stress_init120 \
+  --out runs/b33_rich_final \
   --seeds 429101 429102 429103 429104 429105
 ```
 
@@ -95,7 +98,8 @@ python -m unittest discover -s tests -q
 ## 主要文件
 
 - `batch30.py`：统一消融/训练入口。
-- `configs/capture_fixedwing.yaml`：当前固定翼配置。
+- `configs/capture_fixedwing_b33.yaml`：B33 完整算法配置。
+- `configs/capture_fixedwing.yaml`：B31/B32 基础配置。
 - `follow/airlib.py`：FixedWingFleet Python bridge。
 - `follow/fixedwing_motion.py`：100 m/s 目标生成器。
 - `follow/scene.py`：相机模式、FOV、shadow 和 AirLib 场景。
@@ -121,5 +125,6 @@ python -m unittest discover -s tests -q
 - [Batch30 正式结果](BATCH30_RESULTS.md)
 - [Batch31 · 3D APN、真实云台与终端结果](BATCH31.md)
 - [Batch32 · 伺服云台前馈与快响应伺服](BATCH32.md)
+- [Batch33 · 早期减速、扩展条件与 95%+ 主测试](BATCH33.md)
 
 历史 Batch21–28 的旧四旋翼/8 m/s 代码和文档已从本分支清理；它们仍可通过 Git 历史恢复。
