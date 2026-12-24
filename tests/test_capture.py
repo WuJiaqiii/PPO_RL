@@ -12,11 +12,12 @@ from follow.capture import (
 from follow.train_capture import CaptureLearner
 from follow.plant import Plant, exp_so3
 from follow.runner import settings
+from follow.fixedwing_motion import draw as fixedwing_target
 
 try:
-    from follow.airlib import Fleet, LIB
+    from follow.airlib import Fleet, FixedWingFleet, LIB
 except Exception:  # pragma: no cover - optional native backend
-    Fleet, LIB = None, None
+    Fleet, FixedWingFleet, LIB = None, None, None
 
 
 CONFIG = "configs/capture_highspeed.yaml"
@@ -150,6 +151,34 @@ class CaptureTask(unittest.TestCase):
         c["center_sigma_px"] = 0.0
         rows = evaluate_capture(c, {"capture": None}, 428101, "cpu")
         self.assertGreater(sum(r["captured"] for r in rows), 0)
+
+    def test_fixedwing_target_start_speed(self):
+        import numpy as np
+        for family in ("retain", "surge", "turns", "climb", "mixed"):
+            path, info = fixedwing_target(family, 429101, 0, 400)
+            speed = np.linalg.norm(np.diff(path[:200], axis=0), axis=1) * 50.0
+            self.assertLess(abs(float(speed.mean()) - 100.0), 12.0)
+            if family == "retain":
+                self.assertAlmostEqual(float(speed.mean()), 100.0, delta=1.0)
+            self.assertAlmostEqual(info["target_speed_mps"], 100.0)
+
+    def test_fixedwing_config_airborne(self):
+        c = settings("configs/capture_fixedwing.yaml")
+        self.assertTrue(c["airframe"]["airlib_fixedwing"])
+        self.assertEqual(c["start_modes"], ["matched"])
+        self.assertEqual(c["motion_profile"], "fixedwing")
+        self.assertAlmostEqual(c["airframe"]["thrust_delta"] / 9.81, 2.0, places=2)
+        self.assertEqual(c["world"]["bounds_m"][:2], [10000, 10000])
+
+    @unittest.skipUnless(LIB is not None and LIB.exists(), "build AirLib first")
+    def test_fixedwing_airlib_retains(self):
+        c = settings("configs/capture_fixedwing.yaml")
+        c.update(backend="airlib", wind_mps=0.0)
+        c["center_sigma_px"] = 0.0
+        c["campaign"].update(families=["retain"], unseen=[])
+        rows = evaluate_capture(c, {"capture": None}, 429101, "cpu")
+        self.assertEqual(len(rows), 3)
+        self.assertTrue(all(r["captured"] for r in rows))
 
 
 if __name__ == "__main__":

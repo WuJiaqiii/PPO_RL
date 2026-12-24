@@ -18,7 +18,7 @@ center_sigma_px: 0.25
 tolerance: 1.0
 task: capture
 motion_profile: fixedwing
-airborne_start: true
+start_modes: [matched]
 control:
   filter_tau: 0.08
   difference_cap: 180.0

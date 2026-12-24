@@ -43,7 +43,10 @@ class LongCampaign(Plant):
         draws = [draw_fn(f, seed, i, self.horizon) for f in families for i in range(samples)]
         self.info = [q for _, q in draws]
         n = len(draws)
-        self.copies = 2 * len(blocks)
+        self.starts = list(c.get("start_modes", ["rest", "matched"]))
+        if not self.starts or any(s not in ("rest", "matched") for s in self.starts):
+            raise ValueError("start_modes must contain rest and/or matched")
+        self.copies = len(self.starts) * len(blocks)
         super().__init__(n * self.copies, device)
         if self.airframe:
             for key in (
@@ -90,7 +93,12 @@ class LongCampaign(Plant):
             self.center_rng = torch.Generator(device=device).manual_seed(seed + 73511)
         self.pixel_rng = torch.Generator(device=device).manual_seed(seed + 61003)
         self.noise_px = torch.zeros(self.n, 4, device=device)
-        self.matched = torch.arange(self.n, device=device) // n % 2 == 1
+        start_index = torch.arange(self.n, device=device) // n % len(self.starts)
+        self.matched = (
+            start_index == self.starts.index("matched")
+            if "matched" in self.starts
+            else torch.zeros_like(start_index, dtype=torch.bool)
+        )
         self.start, self.u.pos = self.initialize(n, seed, world)
         self.ref = self.start.clone()
         self.paths = torch.as_tensor(

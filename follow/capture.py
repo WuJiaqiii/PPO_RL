@@ -358,8 +358,8 @@ def evaluate_capture(c, models, seed, device, validation=False):
     rows = []
     for i in range(n):
         block, j = divmod(i, len(e.info))
-        name, profile, d = blocks[block // 2]
-        start = ("rest", "matched")[block % 2]
+        name, profile, d = blocks[block // len(e.starts)]
+        start = e.starts[block % len(e.starts)]
         info = dict(e.info[j], depth=d)
         if success[i]:
             fail = "complete"
