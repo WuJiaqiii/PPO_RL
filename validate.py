@@ -33,6 +33,21 @@ CONDITIONS = {
         "center_sigma_px": 1.0, "wind_mps": 10.0,
         "disturbance": {"actuator_delay_steps": 1, "gust_amp": 0.8, "wind_phase_deg": 0.0},
     },
+    "mixed_combo": {
+        "campaign": {"initial_speed_mps": 120.0},
+        "center_sigma_px": 1.0,
+        "disturbance": {"actuator_delay_steps": 1},
+    },
+    "mixed_hard": {
+        "campaign": {"initial_speed_mps": 120.0, "target_speed_mps": 110.0},
+        "center_sigma_px": 1.0, "wind_mps": 10.0,
+        "disturbance": {"actuator_delay_steps": 2, "gust_amp": 0.8, "wind_phase_deg": 0.0},
+    },
+    "mixed_high": {
+        "campaign": {"initial_speed_mps": 125.0},
+        "center_sigma_px": 1.0,
+        "disturbance": {"actuator_delay_steps": 1, "gust_amp": 0.8},
+    },
     "roll20": {"campaign": {"initial_attitude_deg": [20.0, 0.0, 0.0]}},
     "pitch20": {"campaign": {"initial_attitude_deg": [0.0, 20.0, 0.0]}},
     "offset2": {"campaign": {"initial_offset_scale": 2.0}},
@@ -68,6 +83,8 @@ SUITES = {
     "maneuver": ["routine", "complex"],
     "complexity": ["routine", "complex", "complex_hard"],
     "speed": ["nominal", "init80", "init120", "init125"],
+    "mixed": ["nominal", "delay1", "delay2", "noise1", "init80", "init120", "init125",
+              "mixed_combo", "mixed_hard", "mixed_high"],
     "state_ref": ["full_gimbal", "shadow"],
     "all": list(CONDITIONS),
 }

@@ -130,11 +130,20 @@ def train_capture(folder, c, device):
         save(path, dict(state=state, learner=learner.checkpoint()))
     for idx in range(state["round"], len(schedule)):
         stage, depths = schedule[idx]
+        stage_spec = fit["stages"][idx]
+        families = stage_spec.get("families")
+        train_c = c
+        if families:
+            # Optional curriculum: a stage can restrict the target families.
+            # The validation/selection set remains the full campaign.
+            train_c = copy.deepcopy(c)
+            train_c["campaign"]["families"] = list(families)
+            train_c["campaign"]["unseen"] = []
         seed = fit["seed"] * 10000 + idx + 1
         torch.manual_seed(seed)
         blocks = [("train", "ideal", d) for d in depths]
-        e = CaptureCampaign(c, blocks, seed, device, "train")
-        s = make_capture_flight(c, e)
+        e = CaptureCampaign(train_c, blocks, seed, device, "train")
+        s = make_capture_flight(train_c, e)
         for chunk in range(fit["chunks"]):
             stats = learner.ppo(s, 50 * fit["chunk_s"])
             if not all(math.isfinite(v) for v in stats.values()):
@@ -143,6 +152,7 @@ def train_capture(folder, c, device):
                 dict(
                     round=idx + 1,
                     stage=stage,
+                    families=families or c["campaign"]["families"],
                     seed=seed,
                     chunk=chunk + 1,
                     envs=e.n,
