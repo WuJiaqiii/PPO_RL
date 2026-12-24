@@ -82,6 +82,14 @@ class CaptureTask(unittest.TestCase):
         self.assertEqual(c["capture"]["approach_range_m"], 100.0)
         self.assertEqual(c["capture"]["approach_margin_mps"], 8.0)
 
+    def test_wilson_interval(self):
+        from validate import wilson
+
+        p, lo, hi = wilson(150, 150)
+        self.assertEqual(p, 1.0)
+        self.assertAlmostEqual(lo, 0.975, places=3)
+        self.assertEqual(hi, 1.0)
+
     def test_batch30_variants(self):
         import batch30
 

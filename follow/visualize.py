@@ -517,7 +517,7 @@ def render_3d_frames(rec, fps, size=(1500, 650)):
     zmax = max(alt_t.max(), alt_o.max()) + 25
     rel = own - target
     rel_alt = -rel[:, 2]
-    rmax = max(30.0, float(np.abs(rel[:, :2]).max()) * 1.1)
+    rmax = 15.0
     cidx = int(np.flatnonzero(rec["capture"])[0]) if rec["capture"].any() else None
     W, H = size
     fig = plt.figure(figsize=(W / 100.0, H / 100.0), dpi=100)
@@ -560,7 +560,7 @@ def render_3d_frames(rec, fps, size=(1500, 650)):
         axr.set_ylim(-rmax, rmax)
         axr.set_zlim(-rmax, rmax)
         axr.set_box_aspect((1, 1, 1))
-        axr.set_title("Follower relative to target (1 m sphere)", color=WHITE_HEX, fontsize=12, pad=2)
+        axr.set_title("Terminal relative view (clipped ±15 m, 1 m sphere)", color=WHITE_HEX, fontsize=12, pad=2)
         axr.text2D(
             0.02, 0.02,
             f"relative range {np.linalg.norm(rel[j]):.2f} m",
