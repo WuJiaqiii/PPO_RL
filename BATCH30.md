@@ -98,6 +98,8 @@ e2_gimbal_pd   e2_gimbal_apn  e2_gimbal_pn
 e3_ppo         e3_ppo_pd
 ```
 
+> 正式 5 测试种子 / 3 训练种子结果见 [BATCH30_RESULTS.md](BATCH30_RESULTS.md)。本节保留最初 2 种子 smoke 结果，便于对照。
+
 ## 2. 第一轮验证结果
 
 以下是 B30 初版的 smoke/首轮结果（2 个测试种子、30 个唯一回合；不是最终统计结论）。全部变量为：
