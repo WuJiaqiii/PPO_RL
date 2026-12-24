@@ -238,6 +238,7 @@ struct FixedWing final : PhysicsBody {
         env.initialize(Environment::State(world.cast<float>(), GeoPoint(47.64, -122.14, 0)));
         aero.wing = this;
         aero.initialize(Vector3r::Zero(), Vector3r::Zero(), 0);
+        aero.reset();
         Matrix3x3r inertia = Matrix3x3r::Zero();
         inertia(0, 0) = .02f;
         inertia(1, 1) = .02f;
