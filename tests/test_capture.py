@@ -34,6 +34,7 @@ class CaptureTask(unittest.TestCase):
         )
         c["campaign"].update(families=["retain"], unseen=[])
         c["center_sigma_px"] = 0.0
+        c.update(backend="airlib", wind_mps=0.0)
         return c
 
     def test_config(self):
