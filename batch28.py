@@ -85,7 +85,7 @@ def main():
         c["long_range"]["seeds"] = [args.seed]
     root = args.out / args.mode
     root.mkdir(parents=True, exist_ok=True)
-    files = [Path("batch28.py"), *Path("follow").glob("*.py"), Path("configs/capture_highspeed.yaml")]
+    files = [Path("batch28.py"), *Path("follow").glob("*.py"), Path(args.config)]
     lock(
         root / "manifest.json",
         dict(

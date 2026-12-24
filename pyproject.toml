@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ppo-filming"
-version = "28.0.0"
+version = "29.0.0"
 description = "F7-start visual filming simulation and residual PPO"
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6", "torch>=2.1", "numpy>=1.23"]
