@@ -469,6 +469,7 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.reacquire_search = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
         self.reacquire_sign = torch.ones(e.n, device=e.u.pos.device)
         self.delay_compensate = bool(self.capture.get("delay_compensate", False))
+        self.body_bank = bool(self.capture.get("body_bank", False))
         self.control_delay_steps = int(c.get("disturbance", {}).get("actuator_delay_steps", 0))
         self.approach_closing_time = float(self.capture.get("approach_closing_time_s", 0.0))
 
@@ -595,7 +596,13 @@ class FixedWingCaptureFlight(CaptureFlight):
         # Bank supplies the lateral acceleration; heading error is a fallback
         # when the target is nearly in line.
         self.speed_des = speed_des.detach()
-        bank_acc = torch.atan2(a_guid[:, 1], torch.full_like(a_guid[:, 1], 9.81))
+        if self.body_bank:
+            a_lat = torch.bmm(
+                self.e.u.rot.transpose(1, 2), a_guid.unsqueeze(2)
+            ).squeeze(2)[:, 1]
+        else:
+            a_lat = a_guid[:, 1]
+        bank_acc = torch.atan2(a_lat, torch.full_like(a_lat, 9.81))
         bank_des = (
             self.bank_gain * bank_acc
             + self.heading_gain * hdg_err
