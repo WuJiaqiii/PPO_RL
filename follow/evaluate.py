@@ -20,7 +20,7 @@ REASONS = (
 
 def failures(e, bad, strict=False):
     conditions = [
-        ~e.visible,
+        (~e.visible) & (not getattr(e, "shadow", False)),
         e.range < e.near_limit,
         e.outside,
         e.err > e.error_limit,
