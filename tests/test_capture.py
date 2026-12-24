@@ -58,7 +58,7 @@ class CaptureTask(unittest.TestCase):
         import numpy as np
 
         for family in ("retain", "surge", "turns", "climb", "mixed"):
-            path, info = fixedwing_target(family, 429101, 0, 400)
+            path, info = fixedwing_target(family, 429101, 0, 400, 100.0)
             speed = np.linalg.norm(np.diff(path[:200], axis=0), axis=1) * 50.0
             self.assertLess(abs(float(speed.mean()) - 100.0), 12.0)
             if family == "retain":

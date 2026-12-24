@@ -17,6 +17,11 @@ class LongCampaign(Plant):
         self.airframe = c.get("airframe")
         if c.get("motion_profile") != "fixedwing":
             raise ValueError("this branch supports only the fixedwing task")
+        campaign = c.get("campaign", {})
+        self.target_speed = float(campaign.get("target_speed_mps", 100.0))
+        self.initial_speed = campaign.get("initial_speed_mps")
+        self.initial_attitude = [float(v) for v in campaign.get("initial_attitude_deg", [0.0, 0.0, 0.0])]
+        self.initial_offset_scale = float(campaign.get("initial_offset_scale", 1.0))
         seconds = (
             fit["chunk_s"] * fit["chunks"]
             if self.training
@@ -46,7 +51,10 @@ class LongCampaign(Plant):
         self.shadow = bool(c.get("diagnostics", {}).get("shadow", False))
         self.horizon = seconds * 50
         from .fixedwing_motion import draw as draw_fn
-        draws = [draw_fn(f, seed, i, self.horizon) for f in families for i in range(samples)]
+        draws = [
+            draw_fn(f, seed, i, self.horizon, self.target_speed)
+            for f in families for i in range(samples)
+        ]
         self.info = [q for _, q in draws]
         n = len(draws)
         self.starts = list(c.get("start_modes", ["rest", "matched"]))
@@ -125,6 +133,7 @@ class LongCampaign(Plant):
         shift = self.u.pos - self.ref
         shift[:, 0] = self.gap - self.initial_depth
         shift[:, 1:] *= self.initial_depth[:, None] / 10
+        shift[:, 1:] *= self.initial_offset_scale
         self.u.pos = self.ref + shift
         self.u.drag = field("drag")
         self.after = field("final_drag")
@@ -185,6 +194,9 @@ class LongCampaign(Plant):
         self.u.vel = torch.where(self.matched[:, None], first, 0.0)
         if c.get("airborne_start", False):
             self.u.vel = first
+        if self.initial_speed is not None:
+            speed = self.u.vel.norm(dim=1, keepdim=True).clamp_min(1.0)
+            self.u.vel = self.u.vel * (float(self.initial_speed) / speed)
         self.measure()
         if (
             not bool(self.visible.all())
@@ -212,6 +224,13 @@ class LongCampaign(Plant):
         torch.rand(n, 11, generator=gen, device=self.device)
         r = (2 * torch.rand(n, 11, generator=gen, device=self.device) - 1) * 0.55
         self.u.rot = tile(exp_so3(0.2 * r[:, 6:9], self._eye[:n]))
+        if any(self.initial_attitude):
+            offset = exp_so3(
+                torch.tensor([self.initial_attitude], device=self.device)
+                * (3.141592653589793 / 180.0),
+                self._eye[:1],
+            )
+            self.u.rot = torch.bmm(offset.expand(self.n, 3, 3), self.u.rot)
         self.u.tau_rate = tile(0.12 + 0.05 * r[:, 9])
         self.u.tau_thrust = tile(0.12 + 0.05 * r[:, 10])
         geo = torch.Generator(device=self.device).manual_seed(seed + 51272)

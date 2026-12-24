@@ -11,12 +11,12 @@ def _integrate(v, dt=0.02):
     return np.r_[0.0, np.cumsum((v[:-1] + v[1:]) * 0.5 * dt)]
 
 
-def draw(family, seed, slot, steps):
+def draw(family, seed, slot, steps, speed_mps=SPEED_MPS):
     if family not in FAMILIES:
         raise ValueError(f"unknown fixed-wing target family: {family}")
     rng = np.random.default_rng([seed, FAMILIES.index(family), slot])
     t = np.arange(steps + 1) / 50.0
-    speed = np.full_like(t, SPEED_MPS)
+    speed = np.full_like(t, float(speed_mps))
     modulation = np.ones_like(t)
     psi = np.zeros_like(t)
     z = np.zeros_like(t)
@@ -51,6 +51,6 @@ def draw(family, seed, slot, steps):
         phase=0.0,
         switches=0,
         target_max=float(np.linalg.norm(np.diff(np.stack((x, y, z), 1), axis=0), axis=1).max() * 50),
-        target_speed_mps=SPEED_MPS,
+        target_speed_mps=float(speed_mps),
     )
     return np.stack((x, y, z), axis=1).astype("float32"), info

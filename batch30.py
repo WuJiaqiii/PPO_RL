@@ -16,6 +16,7 @@ from follow.train_capture import models_capture, train_capture
 
 
 VARIANTS = {
+    "b33_best": {},
     "e0_fixed": {},
     "e0_shadow": {"diagnostics": {"shadow": True}},
     "e1_pd": {"world": {"camera": {"mode": "world"}}, "capture": {"guidance": "pd"}},
@@ -58,6 +59,25 @@ VARIANTS = {
         "world": {"camera": {"mode": "gimbal_servo", "gimbal_servo_feedforward": 1.0}},
         "capture": {"guidance": "apn", "approach_speed_control": True, "fov_assist_gain": 6.0},
     },
+    "e2_servo_fast_approach100": {
+        "world": {"camera": {
+            "mode": "gimbal_servo", "gimbal_servo_feedforward": 1.0,
+            "gimbal_servo_rate_deg_s": 180.0,
+            "gimbal_servo_accel_deg_s2": 900.0,
+            "gimbal_servo_gain": 12.0,
+        }},
+        "capture": {"guidance": "apn", "approach_speed_control": True, "approach_range_m": 100.0},
+    },
+    "stress_target90": {"campaign": {"target_speed_mps": 90.0}},
+    "stress_target110": {"campaign": {"target_speed_mps": 110.0}},
+    "stress_init80": {"campaign": {"initial_speed_mps": 80.0}},
+    "stress_init120": {"campaign": {"initial_speed_mps": 120.0}},
+    "stress_yaw30": {"campaign": {"initial_attitude_deg": [0.0, 0.0, 30.0]}},
+    "stress_yaw60": {"campaign": {"initial_attitude_deg": [0.0, 0.0, 60.0]}},
+    "stress_roll20": {"campaign": {"initial_attitude_deg": [20.0, 0.0, 0.0]}},
+    "stress_pitch20": {"campaign": {"initial_attitude_deg": [0.0, 20.0, 0.0]}},
+    "stress_offset2": {"campaign": {"initial_offset_scale": 2.0}},
+    "stress_wind10": {"wind_mps": 10.0},
     "e2_servo_apn_ff05": {
         "world": {"camera": {"mode": "gimbal_servo", "gimbal_servo_feedforward": 0.5}},
         "capture": {"guidance": "apn"},
