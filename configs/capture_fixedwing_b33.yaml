@@ -78,7 +78,7 @@ capture:
   terminal_speed_control: false
   approach_speed_control: true
   approach_range_m: 100.0
-  approach_margin_mps: 5.0
+  approach_margin_mps: 8.0
   fov_assist_gain: 0.0
   fov_pan_margin_deg: 65.0
   fov_tilt_margin_deg: 45.0

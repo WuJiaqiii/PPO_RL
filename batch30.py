@@ -127,6 +127,15 @@ VARIANTS = {
         "world": {"camera": {"mode": "gimbal_servo"}},
         "capture": {"guidance": "apn", "reward": {"fov_weight": 0.2}},
     },
+    "e3_ppo_b33": {
+        "world": {"camera": {
+            "mode": "gimbal_servo", "gimbal_servo_feedforward": 1.0,
+            "gimbal_servo_rate_deg_s": 180.0,
+            "gimbal_servo_accel_deg_s2": 900.0,
+            "gimbal_servo_gain": 12.0,
+        }},
+        "capture": {"guidance": "apn", "approach_speed_control": True, "approach_range_m": 100.0, "approach_margin_mps": 8.0, "reward": {"fov_weight": 0.2}},
+    },
     "e3_ppo_servo_fast_apn": {
         "world": {"camera": {
             "mode": "gimbal_servo", "gimbal_servo_feedforward": 1.0,

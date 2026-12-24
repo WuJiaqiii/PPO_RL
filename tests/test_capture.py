@@ -80,6 +80,7 @@ class CaptureTask(unittest.TestCase):
         self.assertEqual(c["capture"]["guidance"], "apn")
         self.assertTrue(c["capture"]["approach_speed_control"])
         self.assertEqual(c["capture"]["approach_range_m"], 100.0)
+        self.assertEqual(c["capture"]["approach_margin_mps"], 8.0)
 
     def test_batch30_variants(self):
         import batch30
