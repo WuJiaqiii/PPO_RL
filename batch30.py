@@ -58,6 +58,23 @@ VARIANTS = {
         "world": {"camera": {"mode": "gimbal_servo", "gimbal_servo_feedforward": 1.0}},
         "capture": {"guidance": "apn", "approach_speed_control": True, "fov_assist_gain": 6.0},
     },
+    "e2_servo_apn_ff05": {
+        "world": {"camera": {"mode": "gimbal_servo", "gimbal_servo_feedforward": 0.5}},
+        "capture": {"guidance": "apn"},
+    },
+    "e2_servo_apn_ff15": {
+        "world": {"camera": {"mode": "gimbal_servo", "gimbal_servo_feedforward": 1.5}},
+        "capture": {"guidance": "apn"},
+    },
+    "e2_servo_fast_ff": {
+        "world": {"camera": {
+            "mode": "gimbal_servo", "gimbal_servo_feedforward": 1.0,
+            "gimbal_servo_rate_deg_s": 180.0,
+            "gimbal_servo_accel_deg_s2": 900.0,
+            "gimbal_servo_gain": 12.0,
+        }},
+        "capture": {"guidance": "apn"},
+    },
     "e2_servo_apn_fov6": {
         "world": {"camera": {"mode": "gimbal_servo"}},
         "capture": {"guidance": "apn", "fov_assist_gain": 6.0},
