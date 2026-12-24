@@ -117,7 +117,7 @@ def record_episode(c, seed, family, profile, depth, device="cpu", max_seconds=30
 
     def add(tick, captured, R_cam_override=None):
         own = _to_np(e.u.pos[0])
-        target = _to_np(e.ref[0]) + np.array([e.gap, 0.0, 0.0])
+        target = _to_np(e.ref[0]) + np.array([float(e.gap[0]), 0.0, 0.0])
         own_rot = _to_np(e.u.rot[0])
         R_cam = R_cam_override
         if R_cam is None:
