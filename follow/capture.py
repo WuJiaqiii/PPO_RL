@@ -445,13 +445,13 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.guidance = str(self.capture.get("guidance", "pd")).lower()
         if self.guidance not in ("pd", "pp", "pn", "apn", "apn_terminal"):
             raise ValueError("capture.guidance must be pd, pp, pn, apn or apn_terminal")
-        self.pn_gain = float(self.capture.get("pn_gain", 3.0))
-        self.apn_target_gain = float(self.capture.get("apn_target_gain", 1.5))
-        self.terminal_range = float(self.capture.get("terminal_range_m", 30.0))
+        self.pn_gain = float(self.capture.get("pn_gain", 1.0))
+        self.apn_target_gain = float(self.capture.get("apn_target_gain", 0.5))
+        self.terminal_range = float(self.capture.get("terminal_range_m", 15.0))
         self.terminal_time = float(self.capture.get("terminal_time_s", 1.0))
         self.terminal_min_closing = float(self.capture.get("terminal_min_closing_mps", 1.0))
         self.terminal_max_closing = float(self.capture.get("terminal_max_closing_mps", 25.0))
-        self.terminal_gain = float(self.capture.get("terminal_gain", 2.0))
+        self.terminal_gain = float(self.capture.get("terminal_gain", 1.0))
         self.pp_closure = float(self.capture.get("pp_closure_mps", 20.0))
 
     @staticmethod
