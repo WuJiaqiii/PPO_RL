@@ -39,19 +39,19 @@ def draw(family, seed, slot, steps, speed_mps=SPEED_MPS):
         # the scripted "turns"/"mixed" families.  This is still an open-loop
         # evasive maneuver (not a learned adversarial target), matching the
         # next experiment in the review's active-target direction.
-        modulation = 1.0 + rng.uniform(0.03, 0.08) * np.sin(
-            rng.uniform(0.18, 0.30) * t + rng.uniform(0, 2 * np.pi)
+        modulation = 1.0 + rng.uniform(0.02, 0.05) * np.sin(
+            rng.uniform(0.12, 0.20) * t + rng.uniform(0, 2 * np.pi)
         )
         psi = (
-            rng.uniform(0.25, 0.45) * np.sin(
-                rng.uniform(0.16, 0.28) * t + rng.uniform(0, 2 * np.pi)
+            rng.uniform(0.17, 0.28) * np.sin(
+                rng.uniform(0.10, 0.18) * t + rng.uniform(0, 2 * np.pi)
             )
-            + rng.uniform(0.10, 0.20) * np.sin(
-                rng.uniform(0.40, 0.65) * t + rng.uniform(0, 2 * np.pi)
+            + rng.uniform(0.05, 0.10) * np.sin(
+                rng.uniform(0.26, 0.42) * t + rng.uniform(0, 2 * np.pi)
             )
         )
-        z = 0.35 * rng.uniform(10.0, 25.0) * np.sin(
-            rng.uniform(0.12, 0.22) * t + rng.uniform(0, 2 * np.pi)
+        z = 0.20 * rng.uniform(10.0, 20.0) * np.sin(
+            rng.uniform(0.08, 0.15) * t + rng.uniform(0, 2 * np.pi)
         )
         z = z - z[0]
 
