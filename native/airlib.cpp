@@ -130,10 +130,11 @@ struct Quad final : PhysicsBody {
             collective = 9.81f + u[0]*(3.f + (span-3.f)*u[0]*u[0]);
         }
         const float rate_scale = high_speed ? 6.f : 1.f;
+        const float rate_gain = high_speed ? 25.f : 16.f;
         for(int j=0;j<20;++j) {
             const auto& w = kin.getState().twist.angular;
             Eigen::Vector4f demand;
-            demand << collective, getInertia()*(Input(u+1)*rate_scale - w)*16.f;
+            demand << collective, getInertia()*(Input(u+1)*rate_scale - w)*rate_gain;
             Eigen::Vector4f pwm = mix*demand/thrust_limit;
             for(int i=0;i<4;++i) motor[i].setControlSignal(pwm[i]);
             timer->step();
