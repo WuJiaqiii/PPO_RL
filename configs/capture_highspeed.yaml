@@ -54,9 +54,9 @@ airframe:
 capture:
   radius_m: 1.0
   require_visible: true
-  max_accel_mps2: 15.0
-  position_gain: 0.4
-  velocity_gain: 1.5
+  max_accel_mps2: 18.0
+  position_gain: 0.5
+  velocity_gain: 1.8
   attitude_gain: 3.0
   speed_cap_mps: 68.0
   reward:
