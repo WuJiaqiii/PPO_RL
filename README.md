@@ -7,6 +7,7 @@
 [Batch29 · 后续方法调研与实验规划](BATCH29_RESEARCH_AND_EXPERIMENT_PLAN.md)
 [Batch30 · 高速固定翼制导、相机与 FOV 消融](BATCH30.md)
 [Batch30 · 正式实验结果与配对分析](BATCH30_RESULTS.md)
+[Batch31 · 3D APN、真实云台与终端消融](BATCH31.md)
 
 > Batch28 是独立的高速捕获任务：目标 50 m/s，追踪机支持 Torch 6-DOF 和 AirLib 高速四旋翼，首次进入目标 1 m 球体即成功。旧的 8 m/s F7/AirLib F450 跟拍基准保持不变。
 

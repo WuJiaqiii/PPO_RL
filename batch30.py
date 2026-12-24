@@ -51,6 +51,14 @@ VARIANTS = {
         "world": {"camera": {"mode": "gimbal"}},
         "capture": {"guidance": "apn_terminal", "reward": {"fov_weight": 0.2}},
     },
+    "e3_ppo_apn": {
+        "world": {"camera": {"mode": "gimbal"}},
+        "capture": {"guidance": "apn", "reward": {"fov_weight": 0.2}},
+    },
+    "e3_ppo_servo_apn": {
+        "world": {"camera": {"mode": "gimbal_servo"}},
+        "capture": {"guidance": "apn", "reward": {"fov_weight": 0.2}},
+    },
     "e3_ppo_pd": {
         "world": {"camera": {"mode": "gimbal"}},
         "capture": {"guidance": "pd", "reward": {"fov_weight": 0.2}},

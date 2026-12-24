@@ -1,5 +1,7 @@
 # Batch30 实验结果
 
+> 后续 Batch31 修正了一个重要实现问题：Batch30 的 shadow 在 world/body 模式下使用的是图像误差而不是真值目标；Batch31 已改为真值并增加 3D 垂直 PN/APN。Batch31 中 `e1_apn` 2D→3D 的配对结果是 +32/-4 回合，`e2_gimbal_apn` 达到 69/75。Batch30 中“PN/APN 没有收益”的结论仅适用于当时的 2D 侧向实现，不能外推到 3D 实现。详见 [BATCH31.md](BATCH31.md)。
+
 日期：2026-12-24
 
 实验目录：
