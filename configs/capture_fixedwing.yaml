@@ -51,6 +51,8 @@ airframe:
   tau_thrust: 0.04
   rate_limit_rad_s: 4.0
   wing_area_m2: 0.02
+  cl0: 0.05
+  cl_alpha: 3.5
 capture:
   radius_m: 1.0
   require_visible: true

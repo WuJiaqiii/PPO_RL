@@ -418,6 +418,10 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.speed_gain = float(self.capture.get("speed_gain", 0.1))
         self.throttle_min = float(self.capture.get("throttle_min", 0.15))
         self.rate_scale = float(self.airframe.get("rate_limit_rad_s", 4.0))
+        self.wing_area = float(self.airframe.get("wing_area_m2", 0.02))
+        self.cl0 = float(self.airframe.get("cl0", 0.05))
+        self.cl_alpha = float(self.airframe.get("cl_alpha", 3.5))
+        self.mass = float(self.airframe.get("mass", 1.0))
 
     @staticmethod
     def _euler(r):
@@ -442,7 +446,12 @@ class FixedWingCaptureFlight(CaptureFlight):
         phi, theta, psi = self._euler(self.e.u.rot)
         hdg_err = self._wrap(psi_des - psi)
         bank_des = (self.bank_gain * hdg_err).clamp(-self.max_bank, self.max_bank)
-        pitch_des = (self.pitch_gain * gamma_des).clamp(-0.45, 0.45)
+        # Pitch must include the angle of attack needed for level lift, otherwise
+        # the aircraft slowly sinks and leaves the camera's vertical field.
+        q_dyn_area = 0.5 * 1.225 * v.norm(dim=1).square().clamp_min(400.0) * self.wing_area
+        cl_trim = (self.mass * 9.81 / q_dyn_area).clamp(0.01, 1.0)
+        alpha_trim = ((cl_trim - self.cl0) / self.cl_alpha).clamp(0.0, 0.25)
+        pitch_des = (self.pitch_gain * gamma_des + alpha_trim).clamp(-0.45, 0.45)
         p_des = self.att_gain * (bank_des - phi)
         q_des = self.att_gain * (pitch_des - theta)
         # Coordinated turn rate; no independent nose yaw when wings are level.
