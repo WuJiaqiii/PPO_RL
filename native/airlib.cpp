@@ -244,6 +244,7 @@ struct FixedWing final : PhysicsBody {
         inertia(1, 1) = .02f;
         inertia(2, 2) = .04f;
         PhysicsBody::initialize(mass, inertia, &kin, &env);
+        reset();
         engine.insert(this);
         engine.reset();
         refresh();
