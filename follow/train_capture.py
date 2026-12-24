@@ -130,7 +130,7 @@ def train_capture(folder, c, device):
         save(path, dict(state=state, learner=learner.checkpoint()))
     for idx in range(state["round"], len(schedule)):
         stage, depths = schedule[idx]
-        stage_spec = fit["stages"][idx]
+        stage_spec = fit["stages"][stage - 1]
         families = stage_spec.get("families")
         train_c = c
         if families:
