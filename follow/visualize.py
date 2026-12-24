@@ -446,11 +446,11 @@ def plot_speed(rec, path):
     ax1.plot(t, rec["speed_des"], color=WHITE_HEX, lw=1.0, ls="--", alpha=0.75, label="desired speed")
     ax1.set_ylabel("speed (m/s)", color=WHITE_HEX)
     ax1.set_title("Full-flight speed profile", color=WHITE_HEX, fontsize=14)
-    ax1.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX_HEX)
+    ax1.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX)
     ax2.plot(t, rec["range"], color=GREEN_HEX, lw=1.8, label="target range")
     ax2.set_ylabel("range (m)", color=WHITE_HEX)
     ax2.set_xlabel("time (s)", color=WHITE_HEX)
-    ax2.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX_HEX)
+    ax2.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX)
     for ax in (ax1, ax2):
         ax.tick_params(colors=WHITE_HEX)
         if rec["capture"].any():
@@ -473,7 +473,7 @@ def plot_load(rec, path):
     ax.set_xlabel("time (s)", color=WHITE_HEX)
     ax.set_ylabel("load factor (g)", color=WHITE_HEX)
     ax.set_title("Load factor from AirLib velocity (specific force / g)", color=WHITE_HEX, fontsize=14)
-    ax.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX_HEX)
+    ax.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX)
     ax.tick_params(colors=WHITE_HEX)
     if rec["capture"].any():
         ax.axvline(t[np.flatnonzero(rec["capture"])[0]], color=GREEN_HEX, lw=1.3, ls=":")
@@ -531,7 +531,7 @@ def render_3d_frames(rec, fps, size=(960, 720)):
         ax.set_ylim(ymin, ymax)
         ax.set_zlim(zmin, zmax)
         ax.set_box_aspect((max(xmax - xmin, 1), max(ymax - ymin, 1), max(zmax - zmin, 1)))
-        ax.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX_HEX, fontsize=8)
+        ax.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX, fontsize=8)
         ax.text2D(0.02, 0.03, f"B33 | target speed {rec['target_speed'][j]:.1f} m/s | follower {rec['own_speed'][j]:.1f} m/s",
                   transform=ax.transAxes, color=WHITE_HEX, fontsize=8)
         fig.subplots_adjust(left=0.0, right=1.0, bottom=0.0, top=1.0)
