@@ -197,7 +197,7 @@ class CaptureFlight:
         a_des = a_des * (self.max_accel / a_des.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1.0)
 
         # Plant model: a = thrust_vec + [0,0,g] + drag_acc.
-        drag = self.e.u.drag[:, None] * v * v.norm(dim=1, keepdim=True)
+        drag = float(self.airframe.get("drag", 0.0)) * v * v.norm(dim=1, keepdim=True)
         force = a_des - torch.stack(
             (torch.zeros_like(v[:, 0]), torch.zeros_like(v[:, 0]), torch.full_like(v[:, 0], 9.81)),
             dim=1,

@@ -106,8 +106,16 @@ struct Quad final : PhysicsBody {
         // GenericQuad frontal areas, scaled relative to the Batch21 nominal 0.10.
         float d = spec.propeller_diameter;
         for(int i=0;i<6;++i) {
-            float area = (i<2 ? box[1]*box[2] : i<4 ? box[0]*box[2] : box[0]*box[1])
-                       + 4*M_PIf*d*(i<4 ? spec.propeller_height : d);
+            float area;
+            if (high_speed) {
+                // High-speed model: streamlined/ducted rotor discs.  The
+                // exposed-disc vertical area would be unphysical at 70 m/s;
+                // x/y include the rotor side projection, z is body-like.
+                area = (i<2 ? .01868f : i<4 ? .02048f : .01868f);
+            } else {
+                area = (i<2 ? box[1]*box[2] : i<4 ? box[0]*box[2] : box[0]*box[1])
+                     + 4*M_PIf*d*(i<4 ? spec.propeller_height : d);
+            }
             face[i].setDragFactor(.5f*.325f*area*u[5]/.1f);
         }
         // Hover-centred collective spans zero to rated thrust. Rate feedback

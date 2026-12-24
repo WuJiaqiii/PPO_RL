@@ -125,6 +125,7 @@ class CaptureTask(unittest.TestCase):
         p = self._highspeed_plant()
         p.u.rot = exp_so3(torch.tensor([[0.0, -math.radians(65.0), 0.0]]), p._eye)
         p.u.vel.zero_()
+        p.u.drag.fill_(0.1)
         fleet = Fleet(1, highspeed=True)
         action = torch.zeros(1, 4)
         action[0, 0] = 1.0

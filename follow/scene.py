@@ -105,8 +105,11 @@ class LongCampaign(Plant):
         self.after = field("final_drag")
         self.u.mass_ratio = field("mass")
         if self.airframe:
-            self.u.drag.fill_(float(self.airframe.get("drag", self.u.drag[0])))
-            self.after.fill_(float(self.airframe.get("drag", self.u.drag[0])))
+            drag_value = float(self.airframe.get("drag", self.u.drag[0]))
+            if c.get("backend") == "airlib":
+                drag_value = float(self.airframe.get("airlib_drag_index", 0.1))
+            self.u.drag.fill_(drag_value)
+            self.after.fill_(drag_value)
             self.u.mass_ratio.fill_(float(self.airframe.get("mass", 1.0)))
             if "tau_rate" in self.airframe:
                 self.u.tau_rate.fill_(float(self.airframe["tau_rate"]))
