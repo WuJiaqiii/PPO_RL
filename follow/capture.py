@@ -6,6 +6,8 @@ the ``airframe`` config.  This module is deliberately separate from the
 original 8 m/s filming task so that Batch23-27 remain reproducible.
 """
 
+import math
+
 import torch
 
 from .scene import LongCampaign, conditions
@@ -26,7 +28,10 @@ class CaptureCampaign(LongCampaign):
 
     def __init__(self, c, blocks, seed, device, mode="test"):
         super().__init__(c, blocks, seed, device, mode)
-        if self.fleet is not None and not c.get("airframe", {}).get("airlib_highspeed", False):
+        if self.fleet is not None and not (
+            c.get("airframe", {}).get("airlib_highspeed", False)
+            or c.get("airframe", {}).get("airlib_fixedwing", False)
+        ):
             raise ValueError(
                 "capture AirLib requires airframe.airlib_highspeed: the legacy "
                 "F450 AirLib backend is not a high-speed vehicle"
@@ -299,7 +304,7 @@ def evaluate_capture(c, models, seed, device, validation=False):
     cases = conditions(p) if not validation else [("ideal", d) for d in p["fit"]["validation_depths"]]
     blocks = [(name, k, d) for name in models for k, d in cases]
     e = CaptureCampaign(c, blocks, seed, device, "validation" if validation else "test")
-    flight = CaptureFlight(c, e)
+    flight = make_capture_flight(c, e)
     n = e.n
     first_capture = torch.full((n,), -1, dtype=torch.long, device=device)
     first_bad = torch.full((n,), -1, dtype=torch.long, device=device)
@@ -396,3 +401,60 @@ def evaluate_capture(c, models, seed, device, validation=False):
     if not all(torch.isfinite(min_distance)):
         raise FloatingPointError("nonfinite capture evaluation")
     return rows
+
+
+class FixedWingCaptureFlight(CaptureFlight):
+    """Bank-to-turn autopilot for the AirLib fixed-wing capture vehicle.
+
+    The actuator command is [throttle, roll rate, pitch rate, yaw rate].  The
+    C++ fixed-wing applies the same 4 rad/s rate scaling and a 20/s rate loop.
+    """
+
+    def __init__(self, c, e):
+        super().__init__(c, e)
+        self.max_bank = math.radians(float(self.capture.get("max_bank_deg", 60.0)))
+        self.bank_gain = float(self.capture.get("bank_gain", 1.5))
+        self.pitch_gain = float(self.capture.get("pitch_gain", 1.0))
+        self.speed_gain = float(self.capture.get("speed_gain", 0.1))
+        self.throttle_min = float(self.capture.get("throttle_min", 0.15))
+        self.rate_scale = float(self.airframe.get("rate_limit_rad_s", 4.0))
+
+    @staticmethod
+    def _euler(r):
+        phi = torch.atan2(r[:, 2, 1], r[:, 2, 2])
+        theta = torch.asin((-r[:, 2, 0]).clamp(-1.0, 1.0))
+        psi = torch.atan2(r[:, 1, 0], r[:, 0, 0])
+        return phi, theta, psi
+
+    @staticmethod
+    def _wrap(x):
+        return torch.atan2(torch.sin(x), torch.cos(x))
+
+    def command(self):
+        v = self.velocity
+        v_des = self.target_velocity - self.pos_gain * self.raw
+        v_des = v_des * (
+            self.max_speed / v_des.norm(dim=1, keepdim=True).clamp_min(1e-6)
+        ).clamp_max(1.0)
+        v_xy = v_des[:, :2].norm(dim=1).clamp_min(30.0)
+        psi_des = torch.atan2(v_des[:, 1], v_des[:, 0])
+        gamma_des = torch.atan2(-v_des[:, 2], v_xy)
+        phi, theta, psi = self._euler(self.e.u.rot)
+        hdg_err = self._wrap(psi_des - psi)
+        bank_des = (self.bank_gain * hdg_err).clamp(-self.max_bank, self.max_bank)
+        pitch_des = (self.pitch_gain * gamma_des).clamp(-0.45, 0.45)
+        p_des = self.att_gain * (bank_des - phi)
+        q_des = self.att_gain * (pitch_des - theta)
+        # Coordinated turn rate; no independent nose yaw when wings are level.
+        r_des = 9.81 * torch.tan(phi.clamp(-self.max_bank, self.max_bank)) / v.norm(dim=1).clamp_min(30.0)
+        rates = torch.stack((p_des, q_des, r_des), dim=1).clamp(-self.max_rate, self.max_rate)
+        speed = v.norm(dim=1)
+        speed_des = v_des.norm(dim=1)
+        throttle = (self.throttle_min + self.speed_gain * (speed_des - speed)).clamp(0.0, 1.0)
+        return torch.cat(((2.0 * throttle - 1.0)[:, None], rates / self.rate_scale), dim=1)
+
+
+def make_capture_flight(c, e):
+    if c.get("airframe", {}).get("airlib_fixedwing", False):
+        return FixedWingCaptureFlight(c, e)
+    return CaptureFlight(c, e)

@@ -54,7 +54,7 @@ def settings(config, smoke=False):
         cap = c.get("capture", {})
         if not (
             0 < float(cap.get("radius_m", 0)) <= 5
-            and c.get("motion_profile") == "highspeed"
+            and c.get("motion_profile") in ("highspeed", "fixedwing")
             and c.get("airframe")
         ):
             raise ValueError("capture task requires a radius, high-speed motion profile and airframe")

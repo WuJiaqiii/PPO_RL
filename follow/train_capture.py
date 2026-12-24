@@ -6,7 +6,7 @@ from statistics import mean
 
 import torch
 
-from .capture import CaptureCampaign, CaptureFlight, evaluate_capture
+from .capture import CaptureCampaign, make_capture_flight, evaluate_capture
 from .io import save, write
 from .ppo import Learner, Residual, clipped_step, gae, metrics
 from .train import plan
@@ -134,7 +134,7 @@ def train_capture(folder, c, device):
         torch.manual_seed(seed)
         blocks = [("train", "ideal", d) for d in depths]
         e = CaptureCampaign(c, blocks, seed, device, "train")
-        s = CaptureFlight(c, e)
+        s = make_capture_flight(c, e)
         for chunk in range(fit["chunks"]):
             stats = learner.ppo(s, 50 * fit["chunk_s"])
             if not all(math.isfinite(v) for v in stats.values()):

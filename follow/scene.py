@@ -38,6 +38,8 @@ class LongCampaign(Plant):
         draw_fn = draw
         if self.motion_profile == "highspeed":
             from .fast_motion import draw as draw_fn
+        elif self.motion_profile == "fixedwing":
+            from .fixedwing_motion import draw as draw_fn
         draws = [draw_fn(f, seed, i, self.horizon) for f in families for i in range(samples)]
         self.info = [q for _, q in draws]
         n = len(draws)
@@ -59,9 +61,13 @@ class LongCampaign(Plant):
         self.min_heading_cos = float(envelope.get("min_heading_cos", 0.7))
         self.fleet = None
         if c.get("backend") == "airlib":
-            from .airlib import Fleet
-            highspeed = bool(c.get("airframe", {}).get("airlib_highspeed", False))
-            self.fleet = Fleet(self.n, highspeed=highspeed)
+            if c.get("airframe", {}).get("airlib_fixedwing", False):
+                from .airlib import FixedWingFleet
+                self.fleet = FixedWingFleet(self.n)
+            else:
+                from .airlib import Fleet
+                highspeed = bool(c.get("airframe", {}).get("airlib_highspeed", False))
+                self.fleet = Fleet(self.n, highspeed=highspeed)
             self.wind_scale = c["wind_mps"]
         self.age = torch.zeros(self.n, dtype=torch.long, device=device)
         self.limits = torch.tensor(world["bounds_m"], device=device)
@@ -158,6 +164,8 @@ class LongCampaign(Plant):
         self.u.pos = self.ref + shift
         first = (self.start + self.paths[1].repeat(self.copies, 1) - self.ref) / self.dt
         self.u.vel = torch.where(self.matched[:, None], first, 0.0)
+        if c.get("airborne_start", False):
+            self.u.vel = first
         self.measure()
         if (
             not bool(self.visible.all())
