@@ -194,6 +194,32 @@ class CaptureFlight:
         self.target_acc = target_acc.detach()
         self.prev_target_velocity = target.detach()
         self.age = self.age + 1
+        self._update_reacquire(raw)
+
+    def _update_reacquire(self, raw):
+        if not self.reacquire:
+            return
+        visible = self.e.visible
+        az = body_los(raw, self.e.u.rot)[1]
+        sign = torch.where(az >= 0.0, 1.0, -1.0)
+        self.reacquire_sign = torch.where(visible, sign, self.reacquire_sign)
+        mode = self.reacquire_mode
+        lost = torch.where(visible, torch.zeros_like(self.reacquire_lost), self.reacquire_lost + 1)
+        # TRACK -> LOST -> SEARCH; any valid image returns to TRACK.
+        next_mode = torch.where((mode == 0) & (~visible), torch.ones_like(mode), mode)
+        next_mode = torch.where(
+            (next_mode == 1) & (~visible) & (lost >= self.reacquire_grace),
+            torch.full_like(next_mode, 2), next_mode,
+        )
+        next_mode = torch.where(visible, torch.zeros_like(next_mode), next_mode)
+        search = torch.where(
+            next_mode == 2,
+            torch.where(visible, torch.zeros_like(self.reacquire_search), self.reacquire_search + 1),
+            torch.zeros_like(self.reacquire_search),
+        )
+        self.reacquire_mode = next_mode
+        self.reacquire_lost = torch.where(next_mode == 1, lost, torch.zeros_like(lost))
+        self.reacquire_search = search
 
     def actor(self):
         self.cmd = self.command()
@@ -257,6 +283,10 @@ class CaptureFlight:
         self.age = torch.where(mask[:, None], torch.zeros_like(self.age), self.age)
         self.target_world = torch.where(mask[:, None], torch.zeros_like(self.target_world), self.target_world)
         self.have_target = torch.where(mask, torch.zeros_like(self.have_target), self.have_target)
+        self.reacquire_mode = torch.where(mask, torch.zeros_like(self.reacquire_mode), self.reacquire_mode)
+        self.reacquire_lost = torch.where(mask, torch.zeros_like(self.reacquire_lost), self.reacquire_lost)
+        self.reacquire_search = torch.where(mask, torch.zeros_like(self.reacquire_search), self.reacquire_search)
+        self.reacquire_sign = torch.where(mask, torch.ones_like(self.reacquire_sign), self.reacquire_sign)
         self.cmd = torch.where(mask[:, None], torch.zeros_like(self.cmd), self.cmd)
 
     def step(self):
@@ -429,6 +459,15 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.overspeed_scale = float(self.capture.get("overspeed_scale_mps", 10.0))
         self.overspeed_climb = float(self.capture.get("overspeed_climb_rad", 0.0))
         self.coast_target = bool(self.capture.get("coast_target", False))
+        self.reacquire = bool(self.capture.get("reacquire", False))
+        if self.reacquire:
+            self.coast_target = True
+        self.reacquire_grace = max(0, int(round(float(self.capture.get("reacquire_grace_s", 0.4)) / e.dt)))
+        self.reacquire_bank = math.radians(float(self.capture.get("reacquire_bank_deg", 55.0)))
+        self.reacquire_mode = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
+        self.reacquire_lost = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
+        self.reacquire_search = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
+        self.reacquire_sign = torch.ones(e.n, device=e.u.pos.device)
         self.approach_closing_time = float(self.capture.get("approach_closing_time_s", 0.0))
 
     @staticmethod
@@ -554,6 +593,15 @@ class FixedWingCaptureFlight(CaptureFlight):
         cl_trim = (self.mass * 9.81 / q_dyn_area).clamp(0.01, 1.0)
         alpha_trim = ((cl_trim - self.cl0) / self.cl_alpha).clamp(0.0, 0.25)
         pitch_des = (self.pitch_gain * gamma_des + alpha_trim).clamp(-0.45, 0.45)
+        if self.reacquire:
+            search = self.reacquire_mode == 2
+            bank_des = torch.where(
+                search, self.reacquire_sign * self.reacquire_bank, bank_des
+            ).clamp(-self.max_bank, self.max_bank)
+            pitch_des = torch.where(search, alpha_trim, pitch_des)
+            speed_des = torch.where(
+                search, self.target_velocity.norm(dim=1), speed_des
+            )
         p_des = self.att_gain * (bank_des - phi)
         q_des = self.att_gain * (pitch_des - theta)
         # Coordinated turn rate; no independent nose yaw when wings are level.
