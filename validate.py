@@ -40,6 +40,7 @@ CONDITIONS = {
         "gimbal_servo_accel_deg_s2": 300.0,
         "gimbal_servo_gain": 6.0,
     }}},
+    "visible25": {"capture": {"require_visible": True}},
 }
 
 SUITES = {
@@ -47,6 +48,7 @@ SUITES = {
     "rich": ["nominal", "target110", "init80", "init120", "roll20", "pitch20", "offset2", "wind10"],
     "hard": ["target90", "yaw30", "yaw60"],
     "stability": ["nominal", "delay1", "delay2", "gust", "noise1", "gimbal_low", "init120", "target110"],
+    "visibility": ["visible25"],
     "all": list(CONDITIONS),
 }
 
