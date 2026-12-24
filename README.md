@@ -1,7 +1,7 @@
 # 高速固定翼 1 m 球首次进入捕获
 
 当前分支：`experiment/b30-fixedwing-guidance-ablations`  
-当前版本：37.0.0
+当前版本：38.0.0
 
 本分支只保留当前固定翼实验栈：AirLib 高速固定翼、100 m/s 目标、125 m/s 速度上限、10 km 场地、1 m 球首次进入、视觉/云台 FOV 与制导消融。
 
@@ -34,6 +34,10 @@
 | **B37 body-frame 滚转映射 + bank_gain1.8** | **296/300（98.7%，20 种子）** |
 | B37 25 cm 可见进入 | 0/75（5 种子；按当前几何口径不要求） |
 | B37-B 25 cm 8 场景综合 | 1985/2400（82.7%，20 种子） |
+| **B38 pure PN 25 cm** | routine 180/180（100%），complex 77/120（64.2%），合计 257/300（85.7%） |
+| **B37 augmented PN 25 cm** | routine 179/180（99.4%），complex 114/120（95.0%），合计 293/300（97.7%） |
+| B38 + PPO 25 cm（5 种子） | 67/75（89.3%）；B38 pure PN 同批 66/75 |
+| B37 + PPO 25 cm（5 种子） | 74/75（98.7%）；与 B37 持平 |
 | gimbal + terminal | 61/75（81.3%） |
 | gimbal + PP | 25/75（33.3%） |
 
@@ -78,6 +82,15 @@ python -u batch30.py full \
   --variant stress_init120 \
   --out runs/b33_rich_final \
   --seeds 429101 429102 429103 429104 429105
+
+# B38 pure PN 常规/复杂机动（20 种子）
+python -u validate.py --config configs/capture_fixedwing_b38_ppn.yaml \
+  --variant b33_best --suite maneuver --seeds 429101 429102 429103 429104 429105 429106 429107 429108 429109 429110 429111 429112 429113 429114 429115 429116 429117 429118 429119 429120 \
+  --out runs/b38_maneuver_ppn
+
+# 初始速度/加速能力（B37）
+python -u validate.py --config configs/capture_fixedwing_b37.yaml \
+  --variant b33_best --suite speed --seeds 429101 429102 429103 429104 429105 --out runs/b38_speed_pn
 
 # B37 25 cm 名义（大样本）
 python -u validate.py --config configs/capture_fixedwing_b37.yaml \
@@ -156,6 +169,7 @@ python -m unittest discover -s tests -q
 - `configs/capture_fixedwing_b35.yaml`：25 cm B35 几何捕获配置。
 - `configs/capture_fixedwing_b37.yaml`：B37 机体系滚转 + bank_gain1.8 的 25 cm 配置。
 - `configs/capture_fixedwing_b37_delay.yaml`：B37-B 加延迟预测配置。
+- `configs/capture_fixedwing_b38_ppn.yaml`：B38 传统纯比例导引（pure PN）配置。
 - `configs/capture_fixedwing_b36_reacquire.yaml`：B36-A 目标丢失重捕获配置。
 - `configs/capture_fixedwing_b36_delay.yaml`：B36-B 执行器延迟补偿配置。
 - `configs/capture_fixedwing.yaml`：B31/B32 基础配置。
@@ -197,6 +211,7 @@ python -m unittest discover -s tests -q
 - [Batch35 · 25 cm 捕获、干扰与大批量稳定性测试](BATCH35.md)
 - [Batch36 · 目标丢失重捕获与执行器延迟补偿](BATCH36.md)
 - [Batch37 · 机体系滚转映射与 25 cm 95% 名义结果](BATCH37.md)
+- [Batch38 · 纯比例导引、PPO 对比与初速/加速能力](BATCH38.md)
 - [当前算法结构](ALGORITHM.md)
 - [B35 25 cm 可视化](visuals/b35_25cm/)
 - [B37 25 cm 可视化](visuals/b37_25cm/)

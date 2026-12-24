@@ -1,0 +1,87 @@
+{
+  "nominal": {
+    "n": 75,
+    "captured": 74,
+    "rate": 0.9866666666666667,
+    "ci95": [
+      0.9282646257525621,
+      0.997642509566863
+    ],
+    "median_capture_s": 8.5,
+    "mean_min_distance": 0.15706182296077412,
+    "peak_speed": 124.608154296875,
+    "peak_tilt": 58.69647216796875,
+    "failures": {
+      "position": 1
+    }
+  },
+  "init80": {
+    "n": 75,
+    "captured": 74,
+    "rate": 0.9866666666666667,
+    "ci95": [
+      0.9282646257525621,
+      0.997642509566863
+    ],
+    "median_capture_s": 11.27,
+    "mean_min_distance": 0.15583015871544678,
+    "peak_speed": 124.57939147949219,
+    "peak_tilt": 45.23339080810547,
+    "failures": {
+      "position": 1
+    }
+  },
+  "init120": {
+    "n": 75,
+    "captured": 60,
+    "rate": 0.8,
+    "ci95": [
+      0.6958850544883829,
+      0.8748796179687971
+    ],
+    "median_capture_s": 7.6899999999999995,
+    "mean_min_distance": 0.22826334615548452,
+    "peak_speed": 124.74346160888672,
+    "peak_tilt": 60.388282775878906,
+    "failures": {
+      "position": 10,
+      "bounds": 5
+    }
+  },
+  "init125": {
+    "n": 75,
+    "captured": 47,
+    "rate": 0.6266666666666667,
+    "ci95": [
+      0.5135475597239507,
+      0.7274419686468587
+    ],
+    "median_capture_s": 8.9,
+    "mean_min_distance": 0.3634686439484358,
+    "peak_speed": 126.64912414550781,
+    "peak_tilt": 62.1316032409668,
+    "failures": {
+      "position": 22,
+      "bounds": 3,
+      "speed": 3
+    }
+  },
+  "_combined": {
+    "n": 300,
+    "captured": 255,
+    "rate": 0.85,
+    "ci95": [
+      0.8051814866362912,
+      0.8859681123652938
+    ],
+    "median_capture_s": 10.44,
+    "mean_min_distance": 0.2261559929450353,
+    "peak_speed": 126.64912414550781,
+    "peak_tilt": 62.1316032409668,
+    "failures": {
+      "position": 34,
+      "bounds": 8,
+      "speed": 3
+    }
+  }
+}
