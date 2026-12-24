@@ -63,11 +63,7 @@ def wilson(k, n, z=1.96):
 
 def apply_condition(c, extra):
     c = deepcopy(c)
-    for key, value in extra.items():
-        if isinstance(value, dict):
-            c[key].update(value)
-        else:
-            c[key] = value
+    batch30.deep_update(c, deepcopy(extra))
     return c
 
 

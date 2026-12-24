@@ -42,6 +42,10 @@ control:
   drag_band: [0.12, 0.16]
   velocity_tau: 0.0
 width: 64
+disturbance:
+  actuator_delay_steps: 0
+  gust_amp: 0.0
+  wind_phase_deg: 0.0
 ppo: {epochs: 2, batch: 8192, actor_lr: 0.00003, critic_lr: 0.0005}
 envelope:
   max_tilt_deg: 70.0
