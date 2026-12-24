@@ -147,15 +147,36 @@ class CaptureFlight:
         self.delta = e.u.pos.new_zeros(e.n, 4)
         self.cmd = e.u.pos.new_zeros(e.n, 4)
         self.speed_des = torch.zeros(e.n, device=e.u.pos.device)
+        self.target_world = torch.zeros(e.n, 3, device=e.u.pos.device)
+        self.have_target = torch.zeros(e.n, dtype=torch.bool, device=e.u.pos.device)
 
     # -- target-state estimation -------------------------------------------------
     def update(self, o, raw, dt):
         v = o[:, 3:6]
-        diff = ((raw - self.raw) / dt).clamp(-self.difference_cap, self.difference_cap)
+        seen = raw.norm(dim=1) > 1e-5
+        if self.coast_target:
+            own = self.e.u.pos
+            target_world = torch.where(seen[:, None], own - raw, self.target_world)
+            target_world = torch.where(
+                seen[:, None], own - raw, target_world + self.target_velocity * dt
+            )
+            have = self.have_target | seen
+            self.target_world = target_world
+            self.have_target = have
+            predicted_raw = own - target_world
+            raw_for_control = torch.where(seen[:, None], raw, predicted_raw)
+            raw_for_control = torch.where(have[:, None], raw_for_control, torch.zeros_like(raw_for_control))
+            update_raw = torch.where(seen[:, None], raw, self.raw)
+        else:
+            update_raw = raw
+            raw_for_control = raw
+        diff = ((update_raw - self.raw) / dt).clamp(-self.difference_cap, self.difference_cap)
         measured = v - diff
         gain = dt / (dt + self.filter_tau)
         first = self.age <= 0
         target = torch.where(first, measured, self.target_velocity + gain * (measured - self.target_velocity))
+        if self.coast_target:
+            target = torch.where(seen, target, self.target_velocity)
         acc_measured = (target - self.prev_target_velocity) / dt
         acc_gain = dt / (dt + self.accel_tau)
         target_acc = torch.where(
@@ -164,7 +185,7 @@ class CaptureFlight:
             self.target_acc + acc_gain * (acc_measured - self.target_acc),
         )
         target_acc = target_acc.clamp(-self.max_accel, self.max_accel)
-        self.raw = raw
+        self.raw = raw_for_control
         self.current = o
         self.velocity = v
         self.target_velocity = target.detach()
@@ -232,6 +253,8 @@ class CaptureFlight:
         ):
             setattr(self, name, torch.where(mask[:, None], value, getattr(self, name)))
         self.age = torch.where(mask[:, None], torch.zeros_like(self.age), self.age)
+        self.target_world = torch.where(mask[:, None], torch.zeros_like(self.target_world), self.target_world)
+        self.have_target = torch.where(mask, torch.zeros_like(self.have_target), self.have_target)
         self.cmd = torch.where(mask[:, None], torch.zeros_like(self.cmd), self.cmd)
 
     def step(self):
@@ -403,6 +426,7 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.overspeed_deadband = float(self.capture.get("overspeed_deadband_mps", 2.0))
         self.overspeed_scale = float(self.capture.get("overspeed_scale_mps", 10.0))
         self.overspeed_climb = float(self.capture.get("overspeed_climb_rad", 0.0))
+        self.coast_target = bool(self.capture.get("coast_target", False))
         self.approach_closing_time = float(self.capture.get("approach_closing_time_s", 0.0))
 
     @staticmethod
