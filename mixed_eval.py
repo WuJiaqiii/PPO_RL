@@ -26,6 +26,7 @@ def main():
     ap.add_argument("--suite", default="mixed", choices=sorted(SUITES))
     ap.add_argument("--seeds", nargs="+", type=int, default=[429101, 429102, 429103, 429104, 429105])
     ap.add_argument("--training", default=None, help="PPO training folder containing state.pt")
+    ap.add_argument("--model", default="best", choices=("best", "last"))
     ap.add_argument("--name", default=None)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -36,8 +37,8 @@ def main():
     c.update(backend="airlib", wind_mps=0.0)
     if args.training:
         models, steps = models_capture(Path(args.training), c, device, False)
-        models = {"ppo": models["best"]}
-        label = args.name or f"ppo_{Path(args.training).parts[-3]}"
+        models = {"ppo": models[args.model]}
+        label = args.name or f"ppo_{Path(args.training).parts[-3]}_{args.model}"
     else:
         models = {"capture": None}
         label = args.name or "baseline"
