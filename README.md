@@ -23,11 +23,13 @@
 |---|---:|
 | world + APN 3D | 45/75（60.0%） |
 | gimbal + APN 3D | **69/75（92.0%）** |
-| gimbal_servo + APN 3D | **59/75（78.7%）** |
+| gimbal_servo + APN 3D（B31） | 59/75（78.7%） |
+| gimbal_servo + feedforward（B32） | 63/75（84.0%） |
+| gimbal_servo fast + feedforward（B32） | **65/75（86.7%）** |
 | gimbal + terminal | 61/75（81.3%） |
 | gimbal + PP | 25/75（33.3%） |
 
-当前最佳解析组合：**gimbal + APN 3D**；真实伺服云台版本为 gimbal_servo + APN 3D。剩余失败主要集中在 `turns` 和 `mixed`，终端模式暂时不如直接 APN。
+当前最佳解析组合：**gimbal + APN 3D**；真实伺服云台最佳为 **gimbal_servo fast + feedforward + APN 3D（86.7%）**。剩余失败主要集中在 `turns` 和 `mixed`，终端模式暂时不如直接 APN。
 
 ## 安装与构建
 
@@ -118,5 +120,6 @@ python -m unittest discover -s tests -q
 - [Batch30 · 制导、相机与 FOV 消融](BATCH30.md)
 - [Batch30 正式结果](BATCH30_RESULTS.md)
 - [Batch31 · 3D APN、真实云台与终端结果](BATCH31.md)
+- [Batch32 · 伺服云台前馈与快响应伺服](BATCH32.md)
 
 历史 Batch21–28 的旧四旋翼/8 m/s 代码和文档已从本分支清理；它们仍可通过 Git 历史恢复。

@@ -83,6 +83,10 @@ class CaptureTask(unittest.TestCase):
         batch30.deep_update(c, batch30.VARIANTS["e2_servo_apn"])
         self.assertEqual(c["world"]["camera"]["mode"], "gimbal_servo")
         self.assertEqual(batch30.VARIANTS["e3_ppo_apn"]["capture"]["guidance"], "apn")
+        batch30.deep_update(c, batch30.VARIANTS["e2_servo_fast_ff"])
+        self.assertEqual(c["world"]["camera"]["mode"], "gimbal_servo")
+        self.assertEqual(c["world"]["camera"]["gimbal_servo_rate_deg_s"], 180.0)
+        self.assertEqual(batch30.VARIANTS["e3_ppo_servo_fast_apn"]["capture"]["guidance"], "apn")
 
     @unittest.skipUnless(LIB is not None and LIB.exists(), "build AirLib first")
     def test_fixedwing_airlib_retains(self):
