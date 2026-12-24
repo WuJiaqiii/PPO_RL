@@ -397,6 +397,10 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.heading_gain = float(self.capture.get("heading_gain", 0.15))
         self.bearing_gain = float(self.capture.get("bearing_gain", 0.0))
         self.bearing_pitch_gain = float(self.capture.get("bearing_pitch_gain", 0.0))
+        self.overspeed_brake = bool(self.capture.get("overspeed_brake", False))
+        self.overspeed_deadband = float(self.capture.get("overspeed_deadband_mps", 2.0))
+        self.overspeed_scale = float(self.capture.get("overspeed_scale_mps", 10.0))
+        self.overspeed_climb = float(self.capture.get("overspeed_climb_rad", 0.0))
 
     @staticmethod
     def _euler(r):
@@ -488,6 +492,11 @@ class FixedWingCaptureFlight(CaptureFlight):
                 torch.minimum(speed_des, speed_cap),
                 speed_des,
             )
+        if self.overspeed_brake and self.overspeed_climb > 0.0:
+            braking = (
+                (speed - speed_des - self.overspeed_deadband) / self.overspeed_scale
+            ).clamp(0.0, 1.0)
+            gamma_des = (gamma_des + braking * self.overspeed_climb).clamp(-0.45, 0.45)
         R_body = self.e.u.rot
         r_body = torch.bmm(
             R_body.transpose(1, 2), (-self.raw).unsqueeze(2)
