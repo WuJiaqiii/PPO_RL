@@ -62,7 +62,7 @@ airframe:
   cl_alpha: 3.5
 capture:
   radius_m: 1.0
-  guidance: pd
+  guidance: apn
   require_visible: true
   max_accel_mps2: 20.0
   position_gain: 0.5

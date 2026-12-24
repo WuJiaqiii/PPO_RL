@@ -197,6 +197,21 @@ class LongCampaign(Plant):
         if self.initial_speed is not None:
             speed = self.u.vel.norm(dim=1, keepdim=True).clamp_min(1.0)
             self.u.vel = self.u.vel * (float(self.initial_speed) / speed)
+        if self.camera_mode == "gimbal_servo":
+            target = self.ref.clone()
+            target[:, 0] += self.gap
+            rel_body = torch.bmm(
+                self.u.rot.transpose(1, 2), (target - self.u.pos).unsqueeze(2)
+            ).squeeze(2)
+            pan0 = torch.atan2(rel_body[:, 1], rel_body[:, 0])
+            tilt0 = torch.atan2(
+                rel_body[:, 2], rel_body[:, :2].norm(dim=1).clamp_min(1e-6)
+            )
+            self.gimbal_pan_angle = pan0.clamp(-self.gimbal_pan, self.gimbal_pan)
+            self.gimbal_tilt_angle = tilt0.clamp(-self.gimbal_tilt, self.gimbal_tilt)
+            self.gimbal_pan_des_prev = pan0
+            self.gimbal_tilt_des_prev = tilt0
+            self.gimbal_ff_init = torch.ones_like(self.gimbal_ff_init)
         self.measure()
         if (
             not bool(self.visible.all())
