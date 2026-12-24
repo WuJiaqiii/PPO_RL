@@ -98,6 +98,7 @@ campaign:
   initial_speed_mps: null
   initial_attitude_deg: [0.0, 0.0, 0.0]
   initial_offset_scale: 1.0
+  initial_velocity_aligned: false
 long_range:
   native: [60]
   ideal: [150, 250]

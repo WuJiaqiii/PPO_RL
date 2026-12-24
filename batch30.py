@@ -78,6 +78,8 @@ VARIANTS = {
     "stress_pitch20": {"campaign": {"initial_attitude_deg": [0.0, 20.0, 0.0]}},
     "stress_offset2": {"campaign": {"initial_offset_scale": 2.0}},
     "stress_wind10": {"wind_mps": 10.0},
+    "stress_yaw30_bodyvel": {"campaign": {"initial_attitude_deg": [0.0, 0.0, 30.0], "initial_velocity_aligned": True}},
+    "stress_yaw60_bodyvel": {"campaign": {"initial_attitude_deg": [0.0, 0.0, 60.0], "initial_velocity_aligned": True}},
     "e2_servo_apn_ff05": {
         "world": {"camera": {"mode": "gimbal_servo", "gimbal_servo_feedforward": 0.5}},
         "capture": {"guidance": "apn"},

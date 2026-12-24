@@ -22,6 +22,7 @@ class LongCampaign(Plant):
         self.initial_speed = campaign.get("initial_speed_mps")
         self.initial_attitude = [float(v) for v in campaign.get("initial_attitude_deg", [0.0, 0.0, 0.0])]
         self.initial_offset_scale = float(campaign.get("initial_offset_scale", 1.0))
+        self.initial_velocity_aligned = bool(campaign.get("initial_velocity_aligned", False))
         seconds = (
             fit["chunk_s"] * fit["chunks"]
             if self.training
@@ -197,6 +198,9 @@ class LongCampaign(Plant):
         if self.initial_speed is not None:
             speed = self.u.vel.norm(dim=1, keepdim=True).clamp_min(1.0)
             self.u.vel = self.u.vel * (float(self.initial_speed) / speed)
+        if self.initial_velocity_aligned:
+            speed = self.u.vel.norm(dim=1, keepdim=True).clamp_min(1.0)
+            self.u.vel = self.u.rot[:, :, 0] * speed
         if self.camera_mode == "gimbal_servo":
             target = self.ref.clone()
             target[:, 0] += self.gap
