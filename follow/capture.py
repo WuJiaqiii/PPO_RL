@@ -394,6 +394,7 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.fov_assist_gain = float(self.capture.get("fov_assist_gain", 0.0))
         self.fov_pan_margin = math.radians(float(self.capture.get("fov_pan_margin_deg", 65.0)))
         self.fov_tilt_margin = math.radians(float(self.capture.get("fov_tilt_margin_deg", 45.0)))
+        self.heading_gain = float(self.capture.get("heading_gain", 0.15))
 
     @staticmethod
     def _euler(r):
@@ -515,7 +516,7 @@ class FixedWingCaptureFlight(CaptureFlight):
         # Bank supplies the lateral acceleration; heading error is a fallback
         # when the target is nearly in line.
         bank_acc = torch.atan2(a_guid[:, 1], torch.full_like(a_guid[:, 1], 9.81))
-        bank_des = (self.bank_gain * bank_acc + 0.15 * hdg_err).clamp(
+        bank_des = (self.bank_gain * bank_acc + self.heading_gain * hdg_err).clamp(
             -self.max_bank, self.max_bank
         )
         # Pitch must include the angle of attack needed for level lift, otherwise
