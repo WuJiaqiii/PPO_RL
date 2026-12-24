@@ -488,7 +488,7 @@ class FixedWingCaptureFlight(CaptureFlight):
                 self.max_accel / a_guid.norm(dim=1, keepdim=True).clamp_min(1e-6)
             ).clamp_max(1.0)
         if self.approach_speed_control:
-            closing_cap = torch.full_like(self.approach_range, self.approach_margin)
+            closing_cap = torch.full_like(R, self.approach_margin)
             if self.approach_closing_time > 0.0:
                 closing_cap = (R / self.approach_closing_time).clamp_max(
                     self.approach_margin
