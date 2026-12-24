@@ -113,6 +113,15 @@ class CaptureTask(unittest.TestCase):
         self.assertEqual(len(state), 7)
         self.assertTrue(bool(state[6][0]))
 
+    def test_b36_profiles(self):
+        a = settings("configs/capture_fixedwing_b36_reacquire.yaml")
+        b = settings("configs/capture_fixedwing_b36_delay.yaml")
+        self.assertTrue(a["capture"]["reacquire"])
+        self.assertTrue(a["capture"]["coast_target"])
+        self.assertEqual(a["capture"]["radius_m"], 0.25)
+        self.assertTrue(b["capture"]["delay_compensate"])
+        self.assertEqual(b["capture"]["guidance"], "pn")
+
     def test_wilson_interval(self):
         from validate import wilson
 

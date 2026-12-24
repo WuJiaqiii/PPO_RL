@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fixedwing-capture"
-version = "35.0.0"
+version = "36.0.0"
 description = "Fixed-wing 1 m first-entry capture benchmark with AirLib and residual PPO"
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6", "torch>=2.1", "numpy>=1.23", "matplotlib>=3.7", "Pillow>=9.5"]

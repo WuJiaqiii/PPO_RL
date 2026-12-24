@@ -1,6 +1,6 @@
 # 当前算法结构与实现说明
 
-版本：35.0.0  
+版本：36.0.0  
 主算法：**1 m：B33**（3D APN + 受限伺服云台前馈 + 早期减速 + 云台预指向）；**25 cm：B35**（3D PN + 早期减速，几何进入主任务）  
 统一分支：`experiment/b30-fixedwing-guidance-ablations`
 
@@ -239,6 +239,8 @@ B33：
 
 - 1 m 主配置：`configs/capture_fixedwing_b33.yaml`；
 - 25 cm 主配置：`configs/capture_fixedwing_b35.yaml`（`guidance: pn`, `pn_gain:1.5`, `radius_m:0.25`, `require_visible:false`）；
+- B36-A 配置：`configs/capture_fixedwing_b36_reacquire.yaml`（`reacquire:true`, `action` 丢失后 turn-back/SEARCH）；
+- B36-B 配置：`configs/capture_fixedwing_b36_delay.yaml`（`delay_compensate:true`，20/40 ms 执行器延迟预测）；
 - 基础配置：`configs/capture_fixedwing.yaml`（B31/B32 兼容）；
 - 批量入口：`batch30.py`；
 - 主要 variants：
@@ -253,6 +255,8 @@ B33：
 - 25 cm 名义：20 个种子，B35 几何进入 **240/300（80.0%）**；
 - 25 cm 可见进入：5 个种子 0/75（尾追几何入场发生在目标越过后，目标处于机尾方向）；
 - 25 cm 干扰大批量：20 种子 × 8 条件，**1600/2400（66.7%）**；执行器延迟 40 ms 下仅 29.7%；
+- B36-A 目标丢失重捕获：20 种子 nominal **240/300（80.0%）**，相对 B35 无增益；
+- B36-B 执行器延迟补偿：20 种子 delay1 **191/300**（B35 184），delay2 **97/300**（B35 89），合计 **288/600（48.0%）** vs B35 273/600；
 - 极端压力：目标 90 m/s、大初始 yaw 等，当前不满 95%，见 `BATCH33.md`；
 - 独立验证入口：`validate.py`，输出 Wilson CI、逐条件汇总、CSV/JSON/MD；
 - 可视化入口：`visualize.py`；
