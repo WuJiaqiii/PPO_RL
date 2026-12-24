@@ -49,6 +49,8 @@ SUITES = {
     "hard": ["target90", "yaw30", "yaw60"],
     "stability": ["nominal", "delay1", "delay2", "gust", "noise1", "gimbal_low", "init120", "target110"],
     "visibility": ["visible25"],
+    "delay": ["delay1", "delay2"],
+    "reacquire": ["nominal"],
     "all": list(CONDITIONS),
 }
 
