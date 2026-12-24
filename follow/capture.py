@@ -508,15 +508,15 @@ class FixedWingCaptureFlight(CaptureFlight):
             gamma_des = torch.atan2(-v_pp[:, 2], v_pp[:, :2].norm(dim=1).clamp_min(30.0))
         elif self.guidance == "pn":
             a_guid = a_vel + a_pn
-            gamma_des = torch.atan2(-a_guid[:, 2], torch.full_like(a_guid[:, 2], 9.81))
+            gamma_des = gamma_v
             speed_des = v_des.norm(dim=1)
         elif self.guidance == "apn":
             a_guid = a_vel + a_apn
-            gamma_des = torch.atan2(-a_guid[:, 2], torch.full_like(a_guid[:, 2], 9.81))
+            gamma_des = gamma_v
             speed_des = v_des.norm(dim=1)
         else:
             a_guid = torch.where(near[:, None], a_vel + a_terminal, a_vel + a_apn)
-            gamma_des = torch.atan2(-a_guid[:, 2], torch.full_like(a_guid[:, 2], 9.81))
+            gamma_des = gamma_v
             speed_des = v_des.norm(dim=1)
         if self.guidance != "pd":
             a_guid = a_guid * (
