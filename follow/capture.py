@@ -39,6 +39,7 @@ class CaptureCampaign(LongCampaign):
         self.capture_radius = float(c["capture"]["radius_m"])
         self.require_visible = bool(c["capture"].get("require_visible", True))
         self.reward_cfg = c["capture"].get("reward", {})
+        self.fov_weight = float(self.reward_cfg.get("fov_weight", 0.0))
 
     def _target_position(self):
         # The parent's physical target is ref + gap in the +X direction.
@@ -48,7 +49,11 @@ class CaptureCampaign(LongCampaign):
 
     def _safe_for_capture(self):
         rot = self.u.rot
-        visible_ok = self.visible if self.require_visible else torch.ones_like(self.visible)
+        visible_ok = (
+            self.visible
+            if self.require_visible and not self.shadow
+            else torch.ones_like(self.visible)
+        )
         return (
             ~self.outside
             & visible_ok
@@ -89,6 +94,8 @@ class CaptureCampaign(LongCampaign):
             + float(w.get("capture_bonus", 50.0)) * captured
             - float(w.get("failure_penalty", 20.0)) * (bad & ~captured)
         )
+        if self.fov_weight:
+            reward = reward - self.fov_weight * (0.5 - self.fov_margin).clamp_min(0.0)
         return obs, reward, bad, timeout, captured
 
 
@@ -314,6 +321,9 @@ def evaluate_capture(c, models, seed, device, validation=False):
     peak_speed = torch.zeros(n, device=device)
     peak_tilt = torch.zeros(n, device=device)
     over_s = torch.zeros(n, device=device)
+    min_fov_margin = torch.ones(n, device=device)
+    visible_steps = torch.zeros(n, device=device)
+    active_steps = torch.zeros(n, device=device)
 
     per = n // len(models)
     nets = [
@@ -352,6 +362,9 @@ def evaluate_capture(c, models, seed, device, validation=False):
         peak_speed = torch.where(active, torch.maximum(peak_speed, speed), peak_speed)
         peak_tilt = torch.where(active, torch.maximum(peak_tilt, tilt), peak_tilt)
         over_s = torch.where(active & e.over, over_s + e.dt, over_s)
+        min_fov_margin = torch.where(active, torch.minimum(min_fov_margin, e.fov_margin), min_fov_margin)
+        visible_steps = torch.where(active & e.visible, visible_steps + 1.0, visible_steps)
+        active_steps = torch.where(active, active_steps + 1.0, active_steps)
 
     success = first_capture >= 0
     failure = (~success) & (first_bad >= 0)
@@ -396,6 +409,13 @@ def evaluate_capture(c, models, seed, device, validation=False):
                 peak_speed=float(peak_speed[i].item()),
                 peak_tilt=float(peak_tilt[i].item()),
                 over_s=float(over_s[i].item()),
+                fov_margin_min=float(min_fov_margin[i].item()),
+                visible_fraction=(
+                    float(visible_steps[i].item() / active_steps[i].item())
+                    if float(active_steps[i].item()) > 0
+                    else 0.0
+                ),
+                shadow=e.shadow,
             )
         )
     if not all(torch.isfinite(min_distance)):
@@ -422,6 +442,17 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.cl0 = float(self.airframe.get("cl0", 0.05))
         self.cl_alpha = float(self.airframe.get("cl_alpha", 3.5))
         self.mass = float(self.airframe.get("mass", 1.0))
+        self.guidance = str(self.capture.get("guidance", "pd")).lower()
+        if self.guidance not in ("pd", "pp", "pn", "apn", "apn_terminal"):
+            raise ValueError("capture.guidance must be pd, pp, pn, apn or apn_terminal")
+        self.pn_gain = float(self.capture.get("pn_gain", 3.0))
+        self.apn_target_gain = float(self.capture.get("apn_target_gain", 1.5))
+        self.terminal_range = float(self.capture.get("terminal_range_m", 30.0))
+        self.terminal_time = float(self.capture.get("terminal_time_s", 1.0))
+        self.terminal_min_closing = float(self.capture.get("terminal_min_closing_mps", 1.0))
+        self.terminal_max_closing = float(self.capture.get("terminal_max_closing_mps", 25.0))
+        self.terminal_gain = float(self.capture.get("terminal_gain", 2.0))
+        self.pp_closure = float(self.capture.get("pp_closure_mps", 20.0))
 
     @staticmethod
     def _euler(r):
@@ -442,13 +473,57 @@ class FixedWingCaptureFlight(CaptureFlight):
         ).clamp_max(1.0)
         v_xy = v_des[:, :2].norm(dim=1).clamp_min(30.0)
         psi_des = torch.atan2(v_des[:, 1], v_des[:, 0])
-        gamma_des = torch.atan2(-v_des[:, 2], v_xy)
+        gamma_v = torch.atan2(-v_des[:, 2], v_xy)
         phi, theta, psi = self._euler(self.e.u.rot)
         hdg_err = self._wrap(psi_des - psi)
-        a_des = self.vel_gain * (v_des - v) + self.target_acc
+        a_pd = self.vel_gain * (v_des - v) + self.target_acc
+        r = -self.raw
+        R = r.norm(dim=1).clamp_min(1.0)
+        rhat = r / R[:, None]
+        v_rel = self.target_velocity - v
+        closing = -(v_rel * rhat).sum(1)
+        omega = torch.cross(r, v_rel, dim=1) / R.square()[:, None]
+        a_pn = (
+            self.pn_gain
+            * closing[:, None]
+            * torch.cross(omega, rhat, dim=1)
+        )
+        a_t_perp = self.target_acc - (self.target_acc * rhat).sum(1, keepdim=True) * rhat
+        a_apn = a_pn + self.apn_target_gain * a_t_perp
+        near = R < self.terminal_range
+        closing_des = (R / max(self.terminal_time, 0.1)).clamp(
+            self.terminal_min_closing, self.terminal_max_closing
+        )
+        v_rel_des = -closing_des[:, None] * rhat
+        a_terminal = self.terminal_gain * (v_rel_des - v_rel) + self.target_acc
+        if self.guidance == "pd":
+            a_guid = a_pd
+            gamma_des = gamma_v
+            speed_des = v_des.norm(dim=1)
+        elif self.guidance == "pp":
+            speed_des = (self.target_velocity.norm(dim=1) + self.pp_closure).clamp_max(self.max_speed)
+            v_pp = rhat * speed_des[:, None]
+            a_guid = self.vel_gain * (v_pp - v)
+            gamma_des = torch.atan2(-v_pp[:, 2], v_pp[:, :2].norm(dim=1).clamp_min(30.0))
+        elif self.guidance == "pn":
+            a_guid = a_pn
+            gamma_des = torch.atan2(-a_guid[:, 2], torch.full_like(a_guid[:, 2], 9.81))
+            speed_des = v_des.norm(dim=1)
+        elif self.guidance == "apn":
+            a_guid = a_apn
+            gamma_des = torch.atan2(-a_guid[:, 2], torch.full_like(a_guid[:, 2], 9.81))
+            speed_des = v_des.norm(dim=1)
+        else:
+            a_guid = torch.where(near[:, None], a_terminal, a_apn)
+            gamma_des = torch.atan2(-a_guid[:, 2], torch.full_like(a_guid[:, 2], 9.81))
+            speed_des = v_des.norm(dim=1)
+        if self.guidance != "pd":
+            a_guid = a_guid * (
+                self.max_accel / a_guid.norm(dim=1, keepdim=True).clamp_min(1e-6)
+            ).clamp_max(1.0)
         # Bank supplies the lateral acceleration; heading error is a fallback
         # when the target is nearly in line.
-        bank_acc = torch.atan2(a_des[:, 1], torch.full_like(a_des[:, 1], 9.81))
+        bank_acc = torch.atan2(a_guid[:, 1], torch.full_like(a_guid[:, 1], 9.81))
         bank_des = (self.bank_gain * bank_acc + 0.15 * hdg_err).clamp(
             -self.max_bank, self.max_bank
         )
@@ -464,7 +539,6 @@ class FixedWingCaptureFlight(CaptureFlight):
         r_des = 9.81 * torch.tan(phi.clamp(-self.max_bank, self.max_bank)) / v.norm(dim=1).clamp_min(30.0)
         rates = torch.stack((p_des, q_des, r_des), dim=1).clamp(-self.max_rate, self.max_rate)
         speed = v.norm(dim=1)
-        speed_des = v_des.norm(dim=1)
         throttle = (self.throttle_min + self.speed_gain * (speed_des - speed)).clamp(0.0, 1.0)
         action = torch.cat(((2.0 * throttle - 1.0)[:, None], rates / self.rate_scale), dim=1)
         return (action + self.delta_action).clamp(-1.0, 1.0)

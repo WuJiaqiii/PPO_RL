@@ -34,6 +34,12 @@ class LongCampaign(Plant):
         world = c["world"]
         camera = world["camera"]
         original = camera["min_px"]
+        self.camera_mode = str(camera.get("mode", "world")).lower()
+        if self.camera_mode not in ("world", "body", "gimbal"):
+            raise ValueError("camera.mode must be world, body or gimbal")
+        self.gimbal_pan = float(np.radians(camera.get("gimbal_pan_deg", 75.0)))
+        self.gimbal_tilt = float(np.radians(camera.get("gimbal_tilt_deg", 55.0)))
+        self.shadow = bool(c.get("diagnostics", {}).get("shadow", False))
         self.horizon = seconds * 50
         draw_fn = draw
         if self.motion_profile == "highspeed":
@@ -227,26 +233,65 @@ class LongCampaign(Plant):
         return tile(base), tile(pos)
 
     def measure(self):
-        # Only the synthetic sensor and scorer see world geometry.
-        rel = self.ref - self.u.pos
-        d = rel[:, 0] + self.gap
-        z = d.clamp_min(0.01)
+        # Synthetic sensor and scorer see world geometry.  "world" preserves
+        # the original Batch2x stabilised +X camera; "body" is a nose camera;
+        # "gimbal" is an ideal target-tracking two-axis gimbal with limits.
         fx, fy, size = self.projection
+        target = self.ref.clone()
+        target[:, 0] += self.gap
+        rel_world = target - self.u.pos
+        self.range = rel_world.norm(dim=1)
+        self.err = (self.ref - self.u.pos).norm(dim=1)
+        self.visible = torch.ones(self.n, dtype=torch.bool, device=self.device)
+        if self.camera_mode == "world":
+            rel = self.ref - self.u.pos
+            d = rel[:, 0] + self.gap
+            rel_cam = torch.stack((d, rel[:, 1], rel[:, 2]), 1)
+            front = d > 0
+            gimbal_ok = None
+        else:
+            R = self.u.rot
+            rel_body = torch.bmm(R.transpose(1, 2), rel_world.unsqueeze(2)).squeeze(2)
+            if self.camera_mode == "body":
+                rel_cam = rel_body
+                front = rel_body[:, 0] > 0
+                gimbal_ok = None
+            else:
+                pan = torch.atan2(rel_body[:, 1], rel_body[:, 0])
+                tilt = torch.atan2(
+                    rel_body[:, 2], rel_body[:, :2].norm(dim=1).clamp_min(1e-6)
+                )
+                gimbal_ok = (
+                    (rel_body[:, 0] > 0)
+                    & (pan.abs() <= self.gimbal_pan)
+                    & (tilt.abs() <= self.gimbal_tilt)
+                )
+                rel_cam = torch.where(
+                    gimbal_ok[:, None],
+                    torch.stack(
+                        (self.range, torch.zeros_like(self.range), torch.zeros_like(self.range)), 1
+                    ),
+                    rel_body,
+                )
+                front = gimbal_ok
+        z = rel_cam[:, 0].clamp_min(0.01)
         self.box = torch.stack(
             (
-                0.5 + fx * rel[:, 1] / z,
-                0.5 + fy * rel[:, 2] / z,
+                0.5 + fx * rel_cam[:, 1] / z,
+                0.5 + fy * rel_cam[:, 2] / z,
                 fx * size / z,
                 fy * size / z,
             ),
             1,
         )
-        self.visible = (d > 0) & (
+        self.visible = front & (
             (self.box[:, :2] - 0.5).abs() + self.box[:, 2:] / 2 <= 0.5
         ).all(1)
-        self.range = torch.sqrt(d.square() + rel[:, 1:].square().sum(1))
-        self.err = rel.norm(dim=1)
         self.visible &= self.box[:, 2] * self.res[0] >= self.min_pixels
+        self.fov_margin = torch.minimum(
+            0.5 - (self.box[:, 0] - 0.5).abs() - self.box[:, 2] / 2,
+            0.5 - (self.box[:, 1] - 0.5).abs() - self.box[:, 3] / 2,
+        )
         self.sensed = self.box
         if self.center_sigma:
             # Camera error does not change ground truth, visibility or scoring.
@@ -278,7 +323,17 @@ class LongCampaign(Plant):
         xy = err[:, :2] * (
             budget / err[:, :2].norm(dim=1, keepdim=True).clamp_min(1e-5)
         ).clamp_max(1.0)
-        self.raw = torch.where(self.visible[:, None], err, 0.0)
+        target = self.ref.clone()
+        target[:, 0] += self.gap
+        raw_true = self.u.pos - target
+        if self.camera_mode == "body":
+            raw_estimate = torch.bmm(R, err.unsqueeze(2)).squeeze(2)
+        elif self.camera_mode == "gimbal":
+            raw_estimate = raw_true
+        else:
+            raw_estimate = err
+        seen = self.visible | self.shadow
+        self.raw = torch.where(seen[:, None], raw_estimate, 0.0)
         capped = torch.cat([xy, err[:, 2:].clamp(-2, 2)], 1)
         return torch.cat([
             torch.where(self.visible[:, None], capped, 0.0),
@@ -340,7 +395,7 @@ class LongCampaign(Plant):
             self.hard = speed_sq > self.soft_speed["hard_mps"] ** 2
             self.speed_bad = self.hard | (self.over_ticks >= self.soft_speed["ticks"])
         bad = (
-            self.outside | ~self.visible | (self.range < self.near_limit)
+            self.outside | ((~self.visible) & (not self.shadow)) | (self.range < self.near_limit)
             | (self.err > self.error_limit)
             | ((self.u.pos - self.ref).square().sum(1) > self.max_error_sq)
             | self.speed_bad
