@@ -263,7 +263,7 @@ struct FixedWing final : PhysicsBody {
         float speed = vb.norm();
         Vector3r force = Vector3r::Zero();
         if (speed > 0.5f) {
-            float alpha = std::atan2(-vb.z(), vb.x());
+            float alpha = std::atan2(vb.z(), vb.x());
             float cl = cl0 + cl_alpha * alpha;
             cl = std::clamp(cl, -cl_max, cl_max);
             if (std::abs(alpha) > stall_alpha) {
