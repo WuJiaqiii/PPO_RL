@@ -415,6 +415,7 @@ class FixedWingCaptureFlight(CaptureFlight):
 
     def command(self):
         v = self.velocity
+        speed = v.norm(dim=1)
         v_des = self.target_velocity - self.pos_gain * self.raw
         v_des = v_des * (
             self.max_speed / v_des.norm(dim=1, keepdim=True).clamp_min(1e-6)
@@ -527,9 +528,12 @@ class FixedWingCaptureFlight(CaptureFlight):
         # Bank supplies the lateral acceleration; heading error is a fallback
         # when the target is nearly in line.
         bank_acc = torch.atan2(a_guid[:, 1], torch.full_like(a_guid[:, 1], 9.81))
-        bank_des = (self.bank_gain * bank_acc + self.heading_gain * hdg_err).clamp(
-            -self.max_bank, self.max_bank
-        )
+        bank_des = (
+            self.bank_gain * bank_acc
+            + self.heading_gain * hdg_err
+            + self.bearing_gain * az
+        ).clamp(-self.max_bank, self.max_bank)
+        gamma_des = (gamma_des + self.bearing_pitch_gain * el).clamp(-0.45, 0.45)
         # Pitch must include the angle of attack needed for level lift, otherwise
         # the aircraft slowly sinks and leaves the camera's vertical field.
         q_dyn_area = 0.5 * 1.225 * v.norm(dim=1).square().clamp_min(400.0) * self.wing_area
@@ -541,7 +545,6 @@ class FixedWingCaptureFlight(CaptureFlight):
         # Coordinated turn rate; no independent nose yaw when wings are level.
         r_des = 9.81 * torch.tan(phi.clamp(-self.max_bank, self.max_bank)) / v.norm(dim=1).clamp_min(30.0)
         rates = torch.stack((p_des, q_des, r_des), dim=1).clamp(-self.max_rate, self.max_rate)
-        speed = v.norm(dim=1)
         throttle = (self.throttle_min + self.speed_gain * (speed_des - speed)).clamp(0.0, 1.0)
         action = torch.cat(((2.0 * throttle - 1.0)[:, None], rates / self.rate_scale), dim=1)
         return (action + self.delta_action).clamp(-1.0, 1.0)
