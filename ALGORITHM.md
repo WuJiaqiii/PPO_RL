@@ -1,6 +1,6 @@
 # 当前算法结构与实现说明
 
-版本：40.0.0  
+版本：41.0.0  
 主算法：**1 m：B33**（3D APN + 受限伺服云台前馈 + 早期减速 + 云台预指向）；**25 cm：B35**（3D PN + 早期减速，几何进入主任务）  
 统一分支：`experiment/b30-fixedwing-guidance-ablations`
 
@@ -270,6 +270,7 @@ B33：
 - B39 长课程（24 updates×3 seeds）：PPO 在 complex_hard 22.2% vs PN 23.3%、mixed_hard 5.3% vs PN 4.0%；PPN mixed_hard 29.3%（5 seeds）；PPO 无稳定超过解析法的区间；
 - B39 混合困难（B37/PPN，5 seeds）：delay1 73.3/84.0、delay2 34.7/52.0、init120 80.0/90.7、mixed_combo 16.0/30.7、mixed_hard 4.0/29.3；PPN 在混合扰动下明显更鲁棒；
 - B40 主动规避/退化视觉：evasive 60.0/20.0、evasive_hard 13.3/6.7、evasive_degraded 20.0/13.3（B37 PN/B38 PPN）；B37-PPO degraded 24.4%（+4.4）；这是当前唯一小优势区间；
+- B41 细化：B37 PN 20-seed 的 evasive/hard 为50.0%/8.3%（5-seed 为60.0%/13.3%）；full residual 在 hard 下降、在 degraded 升；clean-trained PPO evasive_hard 7/45 vs mixed-trained 3/45；B40 evasive stage capture≈0；
 - 25 cm 可见进入仍 0/75；当前目标按几何进入。
 - 极端压力：目标 90 m/s、大初始 yaw 等，当前不满 95%，见 `BATCH33.md`；
 - 独立验证入口：`validate.py`，输出 Wilson CI、逐条件汇总、CSV/JSON/MD；
