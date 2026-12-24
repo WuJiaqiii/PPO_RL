@@ -185,6 +185,8 @@ def record_episode(c, seed, family, profile, depth, device="cpu", max_seconds=30
     rec["family"] = family
     rec["profile"] = profile
     rec["depth"] = float(depth)
+    rec["capture_radius"] = float(c.get("capture", {}).get("radius_m", 1.0))
+    rec["algorithm"] = c.get("algorithm", "B33")
 
     # Specific-force load factor from AirLib velocity (finite difference).
     if len(t) >= 3:
@@ -210,6 +212,8 @@ def record_episode(c, seed, family, profile, depth, device="cpu", max_seconds=30
         "profile": profile,
         "depth": float(depth),
         "camera_mode": camera_mode,
+        "algorithm": c.get("algorithm", "B33"),
+        "capture_radius_m": float(c.get("capture", {}).get("radius_m", 1.0)),
         "target_speed_mps": float(c.get("campaign", {}).get("target_speed_mps", 100.0)),
         "initial_speed_mps": c.get("campaign", {}).get("initial_speed_mps"),
         "initial_attitude_deg": c.get("campaign", {}).get("initial_attitude_deg", [0, 0, 0]),
@@ -363,7 +367,7 @@ def camera_frame(rec, index, size=(960, 540)):
     f_title = _font(max(16, int(H * 0.034)))
     draw.rectangle([0, 0, W, int(H * 0.11)], fill=(8, 13, 20))
     draw.rectangle([0, H - int(H * 0.135), W, H], fill=(8, 13, 20))
-    _text(draw, (18, 8), "B33 FIXED-WING CAPTURE", f_title, fill=CYAN)
+    _text(draw, (18, 8), f"{rec.get('algorithm', 'B33')} FIXED-WING CAPTURE", f_title, fill=CYAN)
     _text(draw, (18, int(H * 0.058)), f"{mode} | {rec['family']} | {rec['profile']} {int(rec['depth'])} m", f_small)
     _text(draw, (W - 150, 14), f"t = {rec['time'][index]:4.1f} s", f_med, fill=WHITE)
     reticle = (W // 2, H // 2)
@@ -517,7 +521,8 @@ def render_3d_frames(rec, fps, size=(1500, 650)):
     zmax = max(alt_t.max(), alt_o.max()) + 25
     rel = own - target
     rel_alt = -rel[:, 2]
-    rmax = 15.0
+    radius = float(rec.get("capture_radius", 1.0))
+    rmax = max(3.0, min(15.0, 12.0 * radius))
     cidx = int(np.flatnonzero(rec["capture"])[0]) if rec["capture"].any() else None
     W, H = size
     fig = plt.figure(figsize=(W / 100.0, H / 100.0), dpi=100)
@@ -553,14 +558,14 @@ def render_3d_frames(rec, fps, size=(1500, 650)):
         # Relative (follower - target) view; target at origin and 1 m capture sphere.
         axr.plot(rel[:, 0], rel[:, 1], rel_alt, color=(0.2, 0.85, 0.95), lw=1.0, alpha=0.22)
         axr.plot(rel[: j + 1, 0], rel[: j + 1, 1], rel_alt[: j + 1], color=(0.2, 0.85, 0.95), lw=1.8)
-        axr.plot_wireframe(sx, sy, sz, color=GREEN_HEX, lw=0.55, alpha=0.7)
+        axr.plot_wireframe(sx * radius, sy * radius, sz * radius, color=GREEN_HEX, lw=0.55, alpha=0.7)
         axr.scatter(0, 0, 0, color=(1.0, 0.35, 0.2), s=55, depthshade=False)
         axr.scatter(rel[j, 0], rel[j, 1], rel_alt[j], color=(0.15, 0.95, 1.0), s=38, depthshade=False)
         axr.set_xlim(-rmax, rmax)
         axr.set_ylim(-rmax, rmax)
         axr.set_zlim(-rmax, rmax)
         axr.set_box_aspect((1, 1, 1))
-        axr.set_title("Terminal relative view (clipped ±15 m, 1 m sphere)", color=WHITE_HEX, fontsize=12, pad=2)
+        axr.set_title(f"Terminal relative view (clipped ±{rmax:g} m, {radius:g} m sphere)", color=WHITE_HEX, fontsize=12, pad=2)
         axr.text2D(
             0.02, 0.02,
             f"relative range {np.linalg.norm(rel[j]):.2f} m",
@@ -625,7 +630,10 @@ def make_dashboard(rec, camera_img, speed_png, load_png, path):
     im2 = plt.imread(load_png)
     ax4.imshow(im2)
     ax4.axis("off")
-    fig.suptitle("B33 fixed-wing 1 m capture — mission overview", color=WHITE_HEX, fontsize=18)
+    fig.suptitle(
+        f"{rec.get('algorithm', 'B33')} fixed-wing {rec.get('capture_radius', 1.0):g} m capture — mission overview",
+        color=WHITE_HEX, fontsize=18,
+    )
     fig.savefig(path, facecolor=fig.get_facecolor(), bbox_inches="tight")
     plt.close(fig)
 

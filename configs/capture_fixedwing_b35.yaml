@@ -1,3 +1,4 @@
+algorithm: B35
 wind_mps: 0.0
 world:
   bounds_m: [10000, 10000, 500]

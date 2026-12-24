@@ -82,6 +82,37 @@ class CaptureTask(unittest.TestCase):
         self.assertEqual(c["capture"]["approach_range_m"], 100.0)
         self.assertEqual(c["capture"]["approach_margin_mps"], 8.0)
 
+    def test_guidance_helpers(self):
+        import torch
+        from follow.guidance import approach_speed_limit, body_los, vertical_pn
+
+        rng = torch.tensor([[5.0], [20.0]])
+        speed = approach_speed_limit(
+            torch.tensor([120.0, 120.0]), rng.squeeze(1), torch.tensor([100.0, 100.0]),
+            8.0, 100.0, 0.0,
+        )
+        self.assertEqual(speed.tolist(), [108.0, 108.0])
+        raw = torch.tensor([[-5.0, 0.0, 0.0]])
+        az, el = body_los(raw, torch.eye(3).unsqueeze(0))[1:]
+        self.assertAlmostEqual(float(az[0]), 0.0, places=5)
+        self.assertAlmostEqual(float(el[0]), 0.0, places=5)
+        self.assertGreater(float(vertical_pn(torch.tensor([[0.0, 0.0, -9.81]]), 0.5)[0]), 0.0)
+
+    def test_gimbal_helpers(self):
+        import torch
+        from follow.gimbal import desired_angles, servo_step
+
+        pan, tilt = desired_angles(torch.tensor([[5.0, 1.0, 0.0]]))
+        self.assertGreater(float(pan[0]), 0.19)
+        state = servo_step(
+            torch.zeros(1), torch.zeros(1), torch.zeros(1), torch.zeros(1),
+            pan, tilt, pan, tilt, torch.tensor([False]), 0.02,
+            torch.tensor([1.3]), torch.tensor([0.9]), torch.tensor([3.0]),
+            torch.tensor([10.0]), torch.tensor([12.0]), torch.tensor([1.0]),
+        )
+        self.assertEqual(len(state), 7)
+        self.assertTrue(bool(state[6][0]))
+
     def test_wilson_interval(self):
         from validate import wilson
 
