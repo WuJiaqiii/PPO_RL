@@ -94,6 +94,7 @@ def main():
     ap.add_argument("--variant", default="e1_pd", choices=sorted(VARIANTS))
     ap.add_argument("--list-variants", action="store_true")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--seeds", nargs="+", type=int, default=None)
     ap.add_argument("--models", nargs="*", default=None)
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--backend", choices=("torch", "airlib"), default="airlib")
@@ -126,6 +127,8 @@ def main():
         )
         c["campaign"]["families"] = ["retain", "turns"]
         c["campaign"]["unseen"] = []
+    elif args.seeds:
+        c["long_range"]["seeds"] = list(args.seeds)
     elif args.seed is not None:
         c["long_range"]["seeds"] = [args.seed]
     root = args.out / args.variant / args.mode
