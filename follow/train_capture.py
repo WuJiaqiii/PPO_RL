@@ -12,6 +12,15 @@ from .ppo import Learner, Residual, clipped_step, gae, metrics
 from .schedule import plan
 
 
+def _merge(dst, src):
+    for key, value in src.items():
+        if isinstance(value, dict):
+            _merge(dst.setdefault(key, {}), value)
+        else:
+            dst[key] = value
+    return dst
+
+
 class CaptureLearner(Learner):
     """PPO learner extended to terminal-success capture episodes."""
 
@@ -132,13 +141,18 @@ def train_capture(folder, c, device):
         stage, depths = schedule[idx]
         stage_spec = fit["stages"][stage - 1]
         families = stage_spec.get("families")
+        overrides = stage_spec.get("overrides")
         train_c = c
-        if families:
-            # Optional curriculum: a stage can restrict the target families.
-            # The validation/selection set remains the full campaign.
+        if families or overrides:
+            # Optional curriculum: a stage can restrict target families and
+            # randomize the sensor/actuator/initial-speed distribution.
+            # Validation/selection remains the full campaign.
             train_c = copy.deepcopy(c)
-            train_c["campaign"]["families"] = list(families)
-            train_c["campaign"]["unseen"] = []
+            if families:
+                train_c["campaign"]["families"] = list(families)
+                train_c["campaign"]["unseen"] = []
+            if overrides:
+                _merge(train_c, copy.deepcopy(overrides))
         seed = fit["seed"] * 10000 + idx + 1
         torch.manual_seed(seed)
         blocks = [("train", "ideal", d) for d in depths]
@@ -153,6 +167,7 @@ def train_capture(folder, c, device):
                     round=idx + 1,
                     stage=stage,
                     families=families or c["campaign"]["families"],
+                    overrides=overrides or {},
                     seed=seed,
                     chunk=chunk + 1,
                     envs=e.n,

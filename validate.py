@@ -33,6 +33,23 @@ CONDITIONS = {
         "center_sigma_px": 1.0, "wind_mps": 10.0,
         "disturbance": {"actuator_delay_steps": 1, "gust_amp": 0.8, "wind_phase_deg": 0.0},
     },
+    "evasive": {"campaign": {"families": ["evasive"]}},
+    "evasive_hard": {
+        "campaign": {"families": ["evasive"], "initial_speed_mps": 120.0,
+                     "target_speed_mps": 110.0},
+        "center_sigma_px": 1.0, "wind_mps": 10.0,
+        "disturbance": {"actuator_delay_steps": 1, "gust_amp": 0.8, "wind_phase_deg": 0.0},
+    },
+    "evasive_degraded": {
+        "campaign": {"families": ["evasive"]},
+        "center_sigma_px": 1.0,
+        "disturbance": {"actuator_delay_steps": 1},
+        "world": {"camera": {
+            "gimbal_servo_rate_deg_s": 90.0,
+            "gimbal_servo_accel_deg_s2": 300.0,
+            "gimbal_servo_gain": 6.0,
+        }},
+    },
     "mixed_combo": {
         "campaign": {"initial_speed_mps": 120.0},
         "center_sigma_px": 1.0,
@@ -86,6 +103,8 @@ SUITES = {
     "mixed": ["nominal", "delay1", "delay2", "noise1", "init80", "init120", "init125",
               "mixed_combo", "mixed_hard", "mixed_high"],
     "mixed_complex": ["complex", "complex_hard"],
+    "evasive": ["evasive", "evasive_hard", "evasive_degraded"],
+    "evasive_clean": ["evasive"],
     "state_ref": ["full_gimbal", "shadow"],
     "all": list(CONDITIONS),
 }

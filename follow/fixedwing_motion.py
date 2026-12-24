@@ -4,7 +4,7 @@ import numpy as np
 
 
 SPEED_MPS = 100.0
-FAMILIES = ("retain", "surge", "turns", "climb", "mixed")
+FAMILIES = ("retain", "surge", "turns", "climb", "mixed", "evasive")
 
 
 def _integrate(v, dt=0.02):
@@ -32,6 +32,26 @@ def draw(family, seed, slot, steps, speed_mps=SPEED_MPS):
     if family in ("climb", "mixed"):
         z = rng.uniform(10.0, 30.0) * np.sin(
             rng.uniform(0.06, 0.10) * t + rng.uniform(0, 2 * np.pi)
+        )
+        z = z - z[0]
+    if family == "evasive":
+        # Deliberately higher-frequency, larger-amplitude lateral jinking than
+        # the scripted "turns"/"mixed" families.  This is still an open-loop
+        # evasive maneuver (not a learned adversarial target), matching the
+        # next experiment in the review's active-target direction.
+        modulation = 1.0 + rng.uniform(0.03, 0.08) * np.sin(
+            rng.uniform(0.18, 0.30) * t + rng.uniform(0, 2 * np.pi)
+        )
+        psi = (
+            rng.uniform(0.25, 0.45) * np.sin(
+                rng.uniform(0.16, 0.28) * t + rng.uniform(0, 2 * np.pi)
+            )
+            + rng.uniform(0.10, 0.20) * np.sin(
+                rng.uniform(0.40, 0.65) * t + rng.uniform(0, 2 * np.pi)
+            )
+        )
+        z = 0.35 * rng.uniform(10.0, 25.0) * np.sin(
+            rng.uniform(0.12, 0.22) * t + rng.uniform(0, 2 * np.pi)
         )
         z = z - z[0]
 
