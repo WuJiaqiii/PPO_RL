@@ -486,6 +486,11 @@ class FixedWingCaptureFlight(CaptureFlight):
     def command(self):
         v = self.velocity
         speed = v.norm(dim=1)
+        raw_ctrl = self.raw
+        if self.delay_compensate and self.control_delay_steps > 0:
+            raw_ctrl = self.raw + (v - self.target_velocity) * (
+                self.control_delay_steps * self.e.dt
+            )
         v_des = self.target_velocity - self.pos_gain * raw_ctrl
         v_des = v_des * (
             self.max_speed / v_des.norm(dim=1, keepdim=True).clamp_min(1e-6)
@@ -495,7 +500,6 @@ class FixedWingCaptureFlight(CaptureFlight):
         gamma_v = torch.atan2(-v_des[:, 2], v_xy)
         phi, theta, psi = self._euler(self.e.u.rot)
         phi_ctrl, theta_ctrl, psi_ctrl = phi, theta, psi
-        raw_ctrl = self.raw
         if self.delay_compensate and self.control_delay_steps > 0:
             delay_s = self.control_delay_steps * self.e.dt
             # The command reaches the actuator delay_s later; control the
@@ -503,7 +507,6 @@ class FixedWingCaptureFlight(CaptureFlight):
             phi_ctrl = phi + self.e.u.rate[:, 0] * delay_s
             theta_ctrl = theta + self.e.u.rate[:, 1] * delay_s
             psi_ctrl = psi + self.e.u.rate[:, 2] * delay_s
-            raw_ctrl = self.raw + (v - self.target_velocity) * delay_s
         hdg_err = self._wrap(psi_des - psi_ctrl)
         a_vel = self.vel_gain * (v_des - v)
         a_pd = a_vel + self.target_acc
