@@ -438,7 +438,7 @@ def _plot_style(ax):
 def plot_speed(rec, path):
     t = rec["time"]
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 7), dpi=140, sharex=True)
-    fig.patch.set_facecolor((8, 12, 18))
+    fig.patch.set_facecolor(DARK_HEX)
     _plot_style(ax1)
     _plot_style(ax2)
     ax1.plot(t, rec["own_speed"], color=CYAN_HEX, lw=2.0, label="follower speed")
@@ -465,7 +465,7 @@ def plot_speed(rec, path):
 def plot_load(rec, path):
     t = rec["time"]
     fig, ax = plt.subplots(figsize=(12, 5), dpi=140)
-    fig.patch.set_facecolor((8, 12, 18))
+    fig.patch.set_facecolor(DARK_HEX)
     _plot_style(ax)
     ax.plot(t, rec["load_total"], color=WHITE_HEX, lw=2.0, label="total |n|")
     ax.plot(t, rec["load_normal"], color=CYAN_HEX, lw=1.8, label="normal n_z")
@@ -483,7 +483,7 @@ def plot_load(rec, path):
 
 
 def _setup_3d(ax, rank):
-    ax.set_facecolor((8, 12, 18))
+    ax.set_facecolor(DARK_HEX)
     for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
         axis.label.set_color(WHITE_HEX)
         axis.set_tick_params(colors=WHITE_HEX)
@@ -512,7 +512,7 @@ def render_3d_frames(rec, fps, size=(960, 720)):
     cap_target = target[cidx] if cidx is not None else None
     W, H = size
     fig = plt.figure(figsize=(W / 100.0, H / 100.0), dpi=100)
-    fig.patch.set_facecolor((8, 12, 18))
+    fig.patch.set_facecolor(DARK_HEX)
     ax = fig.add_subplot(111, projection="3d")
     _setup_3d(ax, "overall")
     frames = []
