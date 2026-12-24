@@ -1,7 +1,7 @@
 # 高速固定翼 1 m 球首次进入捕获
 
 当前分支：`experiment/b30-fixedwing-guidance-ablations`  
-当前版本：38.0.0
+当前版本：39.0.0
 
 本分支只保留当前固定翼实验栈：AirLib 高速固定翼、100 m/s 目标、125 m/s 速度上限、10 km 场地、1 m 球首次进入、视觉/云台 FOV 与制导消融。
 
@@ -38,6 +38,7 @@
 | **B37 augmented PN 25 cm** | routine 179/180（99.4%），complex 114/120（95.0%），合计 293/300（97.7%） |
 | B38 + PPO 25 cm（5 种子） | 67/75（89.3%）；B38 pure PN 同批 66/75 |
 | B37 + PPO 25 cm（5 种子） | 74/75（98.7%）；与 B37 持平 |
+| **B39 long curriculum PPO** | 24 updates ×3 seeds；complex_hard 22.2%（PN 23.3%）；mixed_hard 5.3%（PN 4.0%，PPN 29.3%） |
 | gimbal + terminal | 61/75（81.3%） |
 | gimbal + PP | 25/75（33.3%） |
 
@@ -133,7 +134,7 @@ python -u visualize.py \
 
 示例产物：[visuals/turns_ideal150](visuals/turns_ideal150/)，总览见 [dashboard.png](visuals/turns_ideal150/dashboard.png)，相机视频见 [camera.mp4](visuals/turns_ideal150/camera.mp4)。
 
-训练残差 PPO（当前 fit 为 8 次更新，正式训练前调整配置中的 `fit`）：
+训练残差 PPO（B37/B38 默认 fit 为 8 次更新；B39 课程配置为 24 次）：
 
 ```bash
 python -u batch30.py all \
@@ -170,6 +171,8 @@ python -m unittest discover -s tests -q
 - `configs/capture_fixedwing_b37.yaml`：B37 机体系滚转 + bank_gain1.8 的 25 cm 配置。
 - `configs/capture_fixedwing_b37_delay.yaml`：B37-B 加延迟预测配置。
 - `configs/capture_fixedwing_b38_ppn.yaml`：B38 传统纯比例导引（pure PN）配置。
+- `configs/capture_fixedwing_b37_ppo_curriculum.yaml`：B37 augmented PN 基座的 PPO routine→complex 课程配置。
+- `configs/capture_fixedwing_b38_ppn_ppo_curriculum.yaml`：B38 pure PN 基座的 PPO 课程配置。
 - `configs/capture_fixedwing_b36_reacquire.yaml`：B36-A 目标丢失重捕获配置。
 - `configs/capture_fixedwing_b36_delay.yaml`：B36-B 执行器延迟补偿配置。
 - `configs/capture_fixedwing.yaml`：B31/B32 基础配置。
@@ -194,7 +197,7 @@ python -m unittest discover -s tests -q
 - 当前没有真实控制面、失速、推进动态和实机验证；峰值倾角约 59°、速度 125 m/s 已接近当前包线。
 - 25 cm 几何进入仅 80%（名义），目标 90 m/s/大 yaw/高初速更低；25 cm 可见进入为 0，尾追相机在目标越过后看不到目标。
 - 25 cm 干扰 batch 中执行器延迟、1 px 噪声、初速/目标速度变化影响显著；40 ms 延迟仅 29.7%。
-- 当前 PPO 仍是短训练 smoke，不应据此判断 RL 上限。
+- B39 已做 24 updates × 3 seeds 的 routine→complex 课程训练；当前 PPO 仍未稳定超过解析 PN/PPN，见 BATCH39。
 - 当前相机视频是由相机姿态、焦距、目标尺寸和云台角生成的合成投影，不是 Unreal/TurboPixel 图像。
 - 当前过载是速度有限差分比力；示例回合峰值约 6.1 g，尚无结构载荷限制器。
 - 目标 90 m/s、初始 120 m/s 的 native60、大 yaw 初始角仍是未解决的压力工况。
@@ -212,6 +215,7 @@ python -m unittest discover -s tests -q
 - [Batch36 · 目标丢失重捕获与执行器延迟补偿](BATCH36.md)
 - [Batch37 · 机体系滚转映射与 25 cm 95% 名义结果](BATCH37.md)
 - [Batch38 · 纯比例导引、PPO 对比与初速/加速能力](BATCH38.md)
+- [Batch39 · 多训练种子、复杂课程与混合困难场景 PPO 对比](BATCH39.md)
 - [当前算法结构](ALGORITHM.md)
 - [B35 25 cm 可视化](visuals/b35_25cm/)
 - [B37 25 cm 可视化](visuals/b37_25cm/)

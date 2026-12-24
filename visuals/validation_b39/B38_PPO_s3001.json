@@ -1,0 +1,35 @@
+{
+  "complex": {
+    "n": 30,
+    "captured": 20,
+    "rate": 0.6666666666666666,
+    "ci95": [
+      0.48779725813830266,
+      0.807697044731538
+    ],
+    "median_capture_s": 9.030000000000001,
+    "mean_min_distance": 1.0199168523152669,
+    "peak_speed": 124.47308349609375,
+    "peak_tilt": 56.633872985839844,
+    "failures": {
+      "position": 10
+    }
+  },
+  "complex_hard": {
+    "n": 30,
+    "captured": 0,
+    "rate": 0.0,
+    "ci95": [
+      0.0,
+      0.113517091390478
+    ],
+    "median_capture_s": null,
+    "mean_min_distance": 23.843794691562653,
+    "peak_speed": 125.36180114746094,
+    "peak_tilt": 56.43280792236328,
+    "failures": {
+      "position": 27,
+      "speed": 3
+    }
+  }
+}
