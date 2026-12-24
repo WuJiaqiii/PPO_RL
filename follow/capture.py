@@ -105,7 +105,7 @@ class CaptureFlight:
         self.airframe = c["airframe"]
         self.bound = e.u.pos.new_tensor(self.control["residual_bound"])
         self.hover = float(self.airframe["hover_thrust"])
-        self.delta = float(self.airframe["thrust_delta"])
+        self.thrust_delta = float(self.airframe["thrust_delta"])
         self.max_rate = float(self.airframe.get("rate_limit_rad_s", 6.0))
         self.max_speed = float(self.capture.get("speed_cap_mps", c["world"]["speed_limit"]))
         self.max_accel = float(self.capture.get("max_accel_mps2", 25.0))
@@ -125,6 +125,7 @@ class CaptureFlight:
         self.rel_a = torch.zeros_like(self.velocity)
         self.age = torch.zeros_like(self.e.age, dtype=self.current.dtype).unsqueeze(1)
         self.delta_action = e.u.pos.new_zeros(e.n, 4)
+        self.delta = e.u.pos.new_zeros(e.n, 4)
         self.cmd = e.u.pos.new_zeros(e.n, 4)
 
     # -- target-state estimation -------------------------------------------------
@@ -221,7 +222,7 @@ class CaptureFlight:
         r_des = self._desired_attitude(force)
         e_body = self._attitude_error(self.e.u.rot, r_des).squeeze(-1)
         rate = (self.att_gain * e_body).clamp(-self.max_rate, self.max_rate)
-        thrust = ((mag.squeeze(1) - self.hover) / self.delta).clamp(-1.0, 1.0)
+        thrust = ((mag.squeeze(1) - self.hover) / self.thrust_delta).clamp(-1.0, 1.0)
         return torch.cat((thrust[:, None], rate / self.max_rate), dim=1)
 
     def actor(self):

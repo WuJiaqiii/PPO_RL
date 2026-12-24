@@ -99,6 +99,42 @@ python -m unittest discover -s tests -v
 
 输出写在 `runs/b28/<mode>/`：`manifest.json`、`episodes_*.csv`、`summary.csv`、`batch28_lite.zip`。`--out` 可改目录，`--seed` 可换单种子。
 
+### 大规模 PPO
+
+`configs/capture_highspeed.yaml` 中的 PPO 训练日程只有 2 轮 × 4 个 chunk（8 次更新），用于快速检查。正式大训练使用 `configs/capture_highspeed_ppo.yaml`：
+
+- 训练 12 轮 × 8 个 chunk = **96 次 PPO 更新**；
+- 每个训练段 20 s × 8 = 160 s；
+- 每族 4 条训练轨迹；
+- 训练结束后评估 `capture`、`best`、`last` 三个模型的完整测试集。
+
+单种子启动：
+
+```bash
+cd /media/kaneki/5490675f-8f6a-4932-bae3-f457edde3ca0/wujiaqi/UAV_RF/code-dsh
+source ~/miniconda3/etc/profile.d/conda.sh
+conda activate airsim
+python -u batch28.py all \
+  --backend airlib \
+  --config configs/capture_highspeed_ppo.yaml \
+  --train-seed 2801 \
+  --out runs/b28_ppo_airlib_s2801
+```
+
+多种子：
+
+```bash
+for seed in 2801 2802 2803; do
+  python -u batch28.py all \
+    --backend airlib \
+    --config configs/capture_highspeed_ppo.yaml \
+    --train-seed "$seed" \
+    --out "runs/b28_ppo_airlib_s${seed}"
+done
+```
+
+AirLib 训练在 CPU 上运行，建议在 `tmux`/`screen` 中执行并把日志重定向到文件；不同训练种子使用不同的 `--out`，不要并发写同一个目录。若只需快速验证训练链路，改用默认 `configs/capture_highspeed.yaml`（8 次更新）。
+
 ## 本地验证结果
 
 固定控制器、正式配置、0.25 px 观测抖动和两个新种子（428101、428102），每种后端 60 条捕获回合：

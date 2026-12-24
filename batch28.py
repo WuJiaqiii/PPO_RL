@@ -60,6 +60,7 @@ def main():
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--backend", choices=("torch", "airlib"), default="torch")
     ap.add_argument("--wind-mps", type=float, default=0.0)
+    ap.add_argument("--train-seed", type=int, default=None)
     args = ap.parse_args()
     device = torch.device(args.device)
     if device.type == "cpu":
@@ -67,6 +68,8 @@ def main():
     elif not torch.cuda.is_available():
         raise SystemExit("CUDA unavailable; use --device cpu")
     c = settings(args.config)
+    if args.train_seed is not None:
+        c["long_range"]["fit"]["seed"] = args.train_seed
     if args.backend == "airlib":
         if args.device != "cpu":
             raise SystemExit("AirLib requires --device cpu")

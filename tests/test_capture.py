@@ -71,6 +71,15 @@ class CaptureTask(unittest.TestCase):
         failed = [r for r in rows if not r["captured"]]
         self.assertTrue(all(r["failure"] != "timeout" for r in failed) or not failed)
 
+    def test_capture_net_evaluation(self):
+        from follow.ppo import Residual
+
+        c = self.small()
+        net = Residual(c).eval()
+        rows = evaluate_capture(c, {"net": net}, 428101, "cpu")
+        self.assertEqual(len(rows), 6)
+        self.assertIn("captured", rows[0])
+
     def test_capture_trainer_step(self):
         c = self.small()
         c["long_range"].update(
