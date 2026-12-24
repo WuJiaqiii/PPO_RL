@@ -69,7 +69,7 @@ capture:
   radius_m: 0.25
   guidance: pn
   pn_gain: 1.5
-  coast_target: true
+  coast_target: false
   require_visible: false
   max_accel_mps2: 20.0
   position_gain: 0.5
