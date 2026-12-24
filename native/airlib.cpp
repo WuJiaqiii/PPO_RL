@@ -200,7 +200,7 @@ struct FixedWing final : PhysicsBody {
     FastPhysicsEngine engine{false};
     std::shared_ptr<SteppableClock> timer = std::make_shared<SteppableClock>(.001, 1000000000);
     Aero aero;
-    Vector3d world;
+    Eigen::Vector3d world;
     Vector3r wind{0.f, 0.f, 0.f};
     Vector3r rate_cmd{0.f, 0.f, 0.f};
     float throttle = 0.f;
