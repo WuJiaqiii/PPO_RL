@@ -1,0 +1,382 @@
+"""High-speed quad capture task: continuous first entry into a target sphere.
+
+The target is a prescribed high-speed reference.  The pursuer is a 6-DOF
+quad model with a velocity/attitude controller; its speed envelope comes from
+the ``airframe`` config.  This module is deliberately separate from the
+original 8 m/s filming task so that Batch23-27 remain reproducible.
+"""
+
+import torch
+
+from .scene import LongCampaign, conditions
+from .evaluate import REASONS, failures
+
+
+def _segment_origin_distance(a, b):
+    """Distance from the origin to segment a->b, per row."""
+    ab = b - a
+    denom = ab.square().sum(1)
+    t = (-(a * ab).sum(1) / denom.clamp_min(1e-12)).clamp(0.0, 1.0)
+    closest = a + t[:, None] * ab
+    return closest.norm(dim=1)
+
+
+class CaptureCampaign(LongCampaign):
+    """LongCampaign with a first-entry capture event and capture reward."""
+
+    def __init__(self, c, blocks, seed, device, mode="test"):
+        super().__init__(c, blocks, seed, device, mode)
+        if self.fleet is not None:
+            raise ValueError(
+                "the capture branch uses its 6-DOF high-speed Torch quad; "
+                "the legacy F450 AirLib backend is not a high-speed vehicle"
+            )
+        self.capture_radius = float(c["capture"]["radius_m"])
+        self.require_visible = bool(c["capture"].get("require_visible", True))
+        self.reward_cfg = c["capture"].get("reward", {})
+
+    def _target_position(self):
+        # The parent's physical target is ref + gap in the +X direction.
+        target = self.ref.clone()
+        target[:, 0] += self.gap
+        return target
+
+    def _safe_for_capture(self):
+        rot = self.u.rot
+        visible_ok = self.visible if self.require_visible else torch.ones_like(self.visible)
+        return (
+            ~self.outside
+            & visible_ok
+            & ~self.speed_bad
+            & (rot[:, 2, 2] >= self.max_tilt_cos)
+            & (rot[:, 0, 0] >= self.min_heading_cos)
+        )
+
+    def transition(self, command):
+        target_prev = self._target_position()
+        pos_prev = self.u.pos.clone()
+        d_prev = (target_prev - pos_prev).norm(dim=1)
+
+        obs, _old_reward, bad, timeout = super().transition(command)
+
+        target_now = self._target_position()
+        r_prev = target_prev - pos_prev
+        r_now = target_now - self.u.pos
+        min_distance = _segment_origin_distance(r_prev, r_now)
+
+        safe = self._safe_for_capture()
+        captured = (min_distance <= self.capture_radius) & safe
+        # A capture is a success terminal, not a failure terminal.
+        bad = bad & ~captured
+        timeout = timeout & ~captured
+
+        d_curr = self.range
+        w = self.reward_cfg
+        progress = ((d_prev - d_curr) / self.dt).clamp(
+            -float(w.get("progress_cap_mps", 80.0)),
+            float(w.get("progress_cap_mps", 80.0)),
+        )
+        reward = (
+            float(w.get("progress_weight", 0.02)) * progress
+            - float(w.get("time_cost", 0.002))
+            - float(w.get("action_weight", 0.005)) * self.applied.square().sum(1)
+            - float(w.get("attitude_weight", 0.001)) * obs[:, 6:9].square().sum(1)
+            + float(w.get("capture_bonus", 50.0)) * captured
+            - float(w.get("failure_penalty", 20.0)) * (bad & ~captured)
+        )
+        return obs, reward, bad, timeout, captured
+
+
+class CaptureFlight:
+    """Velocity/position controller for a high-speed quad.
+
+    The actuator command is [normalised collective, body roll/pitch/yaw rate].
+    The attitude and rate dynamics remain in ``Plant``; this class only closes
+    the outer capture guidance loop and the body-rate loop around a desired
+    thrust vector.  The actor sees only visual target information and its own
+    state, matching the existing repo convention.
+    """
+
+    def __init__(self, c, e):
+        self.e = e
+        self.cfg = c
+        self.control = c["control"]
+        self.capture = c["capture"]
+        self.airframe = c["airframe"]
+        self.bound = e.u.pos.new_tensor(self.control["residual_bound"])
+        self.hover = float(self.airframe["hover_thrust"])
+        self.delta = float(self.airframe["thrust_delta"])
+        self.max_rate = float(self.airframe.get("rate_limit_rad_s", 6.0))
+        self.max_speed = float(self.capture.get("speed_cap_mps", c["world"]["speed_limit"]))
+        self.max_accel = float(self.capture.get("max_accel_mps2", 25.0))
+        self.pos_gain = float(self.capture.get("position_gain", 0.8))
+        self.vel_gain = float(self.capture.get("velocity_gain", 2.0))
+        self.att_gain = float(self.capture.get("attitude_gain", 4.0))
+        self.difference_cap = float(self.control.get("difference_cap", 120.0))
+        self.filter_tau = float(self.control.get("filter_tau", 0.08))
+        self.accel_tau = float(self.control.get("accel_tau", 0.05))
+        self.current = e.observe()
+        self.raw = e.raw
+        self.velocity = self.current[:, 3:6]
+        self.target_velocity = torch.zeros_like(self.velocity)
+        self.target_acc = torch.zeros_like(self.velocity)
+        self.prev_target_velocity = torch.zeros_like(self.velocity)
+        self.rel_v = torch.zeros_like(self.velocity)
+        self.rel_a = torch.zeros_like(self.velocity)
+        self.age = torch.zeros_like(self.e.age, dtype=self.current.dtype).unsqueeze(1)
+        self.delta_action = e.u.pos.new_zeros(e.n, 4)
+        self.cmd = e.u.pos.new_zeros(e.n, 4)
+
+    # -- target-state estimation -------------------------------------------------
+    def update(self, o, raw, dt):
+        v = o[:, 3:6]
+        diff = ((raw - self.raw) / dt).clamp(-self.difference_cap, self.difference_cap)
+        measured = v - diff
+        gain = dt / (dt + self.filter_tau)
+        first = self.age <= 0
+        target = torch.where(first, measured, self.target_velocity + gain * (measured - self.target_velocity))
+        acc_measured = (target - self.prev_target_velocity) / dt
+        acc_gain = dt / (dt + self.accel_tau)
+        target_acc = torch.where(
+            first,
+            torch.zeros_like(acc_measured),
+            self.target_acc + acc_gain * (acc_measured - self.target_acc),
+        )
+        target_acc = target_acc.clamp(-self.max_accel, self.max_accel)
+        self.raw = raw
+        self.current = o
+        self.velocity = v
+        self.target_velocity = target.detach()
+        self.target_acc = target_acc.detach()
+        self.prev_target_velocity = target.detach()
+        self.age = self.age + 1
+
+    # -- geometric controller ----------------------------------------------------
+    def _desired_attitude(self, force):
+        """Return desired body-to-NED rotation from desired thrust vector.
+
+        Body z points opposite the thrust vector.  A world +X heading is
+        requested; the camera itself is stabilised in the scene, so this
+        choice only fixes the quad's yaw gauge.
+        """
+        mag = force.norm(dim=1, keepdim=True).clamp_min(1e-6)
+        z = -force / mag
+        x_ref = torch.tensor([1.0, 0.0, 0.0], device=force.device, dtype=force.dtype)
+        x = x_ref.expand_as(z) - z * (z * x_ref).sum(1, keepdim=True)
+        bad = x.norm(dim=1, keepdim=True) < 1e-4
+        if bool(bad.any()):
+            alt = torch.tensor([0.0, 1.0, 0.0], device=force.device, dtype=force.dtype)
+            alt = alt.expand_as(z) - z * (z * alt).sum(1, keepdim=True)
+            x = torch.where(bad, alt, x)
+        x = x / x.norm(dim=1, keepdim=True).clamp_min(1e-6)
+        y = torch.cross(z, x, dim=1)
+        return torch.stack((x, y, z), dim=2)
+
+    @staticmethod
+    def _attitude_error(r, r_des):
+        # World-frame rotation from current body axes to desired body axes.
+        r_err = r_des @ r.transpose(1, 2)
+        e_world = 0.5 * torch.stack(
+            (
+                r_err[:, 2, 1] - r_err[:, 1, 2],
+                r_err[:, 0, 2] - r_err[:, 2, 0],
+                r_err[:, 1, 0] - r_err[:, 0, 1],
+            ),
+            dim=1,
+        )
+        return r.transpose(1, 2) @ e_world.unsqueeze(2)
+
+    def command(self):
+        o = self.current
+        v = self.velocity
+        # raw is (current - target) in NED for gap=0.  Build a speed-limited
+        # desired velocity, then a desired acceleration.
+        v_des = self.target_velocity - self.pos_gain * self.raw
+        v_des = v_des * (self.max_speed / v_des.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1.0)
+        a_des = self.vel_gain * (v_des - v) + self.target_acc
+        a_des = a_des * (self.max_accel / a_des.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1.0)
+
+        # Plant model: a = thrust_vec + [0,0,g] + drag_acc.
+        drag = self.e.u.drag[:, None] * v * v.norm(dim=1, keepdim=True)
+        force = a_des - torch.stack(
+            (torch.zeros_like(v[:, 0]), torch.zeros_like(v[:, 0]), torch.full_like(v[:, 0], 9.81)),
+            dim=1,
+        ) + drag
+        mag = force.norm(dim=1, keepdim=True)
+        r_des = self._desired_attitude(force)
+        e_body = self._attitude_error(self.e.u.rot, r_des).squeeze(-1)
+        rate = (self.att_gain * e_body).clamp(-self.max_rate, self.max_rate)
+        thrust = ((mag.squeeze(1) - self.hover) / self.delta).clamp(-1.0, 1.0)
+        return torch.cat((thrust[:, None], rate / self.max_rate), dim=1)
+
+    def actor(self):
+        self.cmd = self.command()
+        signed_log = self.raw.sign() * self.raw.abs().log1p()
+        return torch.cat(
+            [
+                signed_log,
+                self.current[:, 3:],
+                self.target_velocity,
+                self.velocity - self.target_velocity,
+                self.target_acc[:, :2],
+                self.cmd.tanh(),
+            ],
+            dim=1,
+        )
+
+    def value_input(self):
+        e = self.e
+        tau = torch.stack((e.u.tau_rate, e.u.tau_thrust), 1) * 10
+        return torch.cat(
+            [
+                e.ref - e.u.pos,
+                self.rel_v,
+                self.rel_a,
+                self.current[:, 3:],
+                tau,
+                e.wind[:, None],
+                e.u.drag[:, None],
+                self.current.new_zeros(e.n, 2),
+                e.noise_px,
+            ],
+            dim=1,
+        )
+
+    def transition(self, residual):
+        action = (self.cmd + self.bound * residual).tanh()
+        o, reward, bad, timeout, captured = self.e.transition(action)
+        if getattr(self.e, "relative_velocity", None) is not None:
+            vel = self.e.relative_velocity
+            self.rel_a = torch.where(self.age > 0, (vel - self.rel_v) / self.e.dt, 0.0)
+            self.rel_v = vel
+        self.update(o, self.e.raw, self.e.dt)
+        reward = reward - 0.02 * residual.square().sum(1)
+        return reward, bad, timeout, captured
+
+    def reset(self, mask):
+        self.e.reset(mask)
+        o = self.e.observe()
+        self.current = o
+        self.raw = self.e.raw
+        self.velocity = o[:, 3:6]
+        zeros = torch.zeros_like(self.velocity)
+        for name, value in (
+            ("target_velocity", zeros),
+            ("target_acc", zeros),
+            ("prev_target_velocity", zeros),
+            ("rel_v", zeros),
+            ("rel_a", zeros),
+        ):
+            setattr(self, name, torch.where(mask[:, None], value, getattr(self, name)))
+        self.age = torch.where(mask[:, None], torch.zeros_like(self.age), self.age)
+        self.cmd = torch.where(mask[:, None], torch.zeros_like(self.cmd), self.cmd)
+
+    def step(self):
+        self.cmd = self.command()
+        return self.transition(self.delta_action)
+
+
+@torch.no_grad()
+def evaluate_capture(c, models, seed, device, validation=False):
+    """Evaluate fixed or residual-PPO controllers on the capture task."""
+    p = c["long_range"]
+    cases = conditions(p) if not validation else [("ideal", d) for d in p["fit"]["validation_depths"]]
+    blocks = [(name, k, d) for name in models for k, d in cases]
+    e = CaptureCampaign(c, blocks, seed, device, "validation" if validation else "test")
+    flight = CaptureFlight(c, e)
+    n = e.n
+    first_capture = torch.full((n,), -1, dtype=torch.long, device=device)
+    first_bad = torch.full((n,), -1, dtype=torch.long, device=device)
+    first_bad_reason = torch.full((n,), len(REASONS), dtype=torch.long, device=device)
+    min_distance = e.range.clone()
+    capture_speed = torch.full((n,), float("nan"), device=device)
+    peak_speed = torch.zeros(n, device=device)
+    peak_tilt = torch.zeros(n, device=device)
+    over_s = torch.zeros(n, device=device)
+
+    per = n // len(models)
+    nets = [
+        (slice(i * per, (i + 1) * per), net)
+        for i, net in enumerate(models.values())
+        if net is not None
+    ]
+    for i in range(e.horizon):
+        active = (first_capture < 0) & (first_bad < 0)
+        target_prev = e.ref.clone()
+        target_prev[:, 0] += e.gap
+        if nets:
+            x = flight.actor()
+            for sl, net in nets:
+                flight.delta[sl] = net(x[sl]).tanh()
+            reward, bad, timeout, captured = flight.transition(flight.delta)
+        else:
+            reward, bad, timeout, captured = flight.step()
+
+        t = i + 1
+        target_now = e.ref.clone()
+        target_now[:, 0] += e.gap
+        target_velocity = (target_now - target_prev) / e.dt
+        new_capture = captured & active
+        first_capture = torch.where(new_capture, torch.full_like(first_capture, t), first_capture)
+        rel_speed = (e.u.vel - target_velocity).norm(dim=1)
+        capture_speed = torch.where(new_capture, rel_speed, capture_speed)
+        new_bad = bad & active & ~captured
+        first_bad = torch.where(new_bad, torch.full_like(first_bad, t), first_bad)
+        if bool(new_bad.any()):
+            reason = failures(e, bad)
+            first_bad_reason = torch.where(new_bad, reason, first_bad_reason)
+        min_distance = torch.where(active, torch.minimum(min_distance, e.range), min_distance)
+        speed = e.u.vel.norm(dim=1)
+        tilt = e.u.rot[:, 2, 2].clamp(-1, 1).acos() * 180.0 / 3.141592653589793
+        peak_speed = torch.where(active, torch.maximum(peak_speed, speed), peak_speed)
+        peak_tilt = torch.where(active, torch.maximum(peak_tilt, tilt), peak_tilt)
+        over_s = torch.where(active & e.over, over_s + e.dt, over_s)
+
+    success = first_capture >= 0
+    failure = (~success) & (first_bad >= 0)
+    rows = []
+    for i in range(n):
+        block, j = divmod(i, len(e.info))
+        name, profile, d = blocks[block // 2]
+        start = ("rest", "matched")[block % 2]
+        info = dict(e.info[j], depth=d)
+        if success[i]:
+            fail = "complete"
+            secs = float(first_capture[i].item()) * e.dt
+            cap_s = secs
+            fail_code = 0
+        elif failure[i]:
+            code = int(first_bad_reason[i].item())
+            fail = (*REASONS, "timeout")[code] if 0 <= code < len(REASONS) + 1 else "other"
+            secs = float(first_bad[i].item()) * e.dt
+            cap_s = ""
+            fail_code = code
+        else:
+            fail = "timeout"
+            secs = e.horizon * e.dt
+            cap_s = ""
+            fail_code = len(REASONS) + 1
+        cam = c["world"]["camera"]
+        rows.append(
+            dict(
+                model=name,
+                profile=profile,
+                seed=seed,
+                start=start,
+                initial_px=cam["target_m"] * cam["focal_px"] / d,
+                **info,
+                captured=bool(success[i]),
+                capture_s=cap_s,
+                capture_relative_speed=float(capture_speed[i].item()) if success[i] else "",
+                min_distance=float(min_distance[i].item()),
+                failure=fail,
+                seconds=secs,
+                failure_code=fail_code,
+                peak_speed=float(peak_speed[i].item()),
+                peak_tilt=float(peak_tilt[i].item()),
+                over_s=float(over_s[i].item()),
+            )
+        )
+    if not all(torch.isfinite(min_distance)):
+        raise FloatingPointError("nonfinite capture evaluation")
+    return rows

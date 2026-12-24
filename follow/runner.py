@@ -37,9 +37,10 @@ def settings(config, smoke=False):
         and set(families) <= set(FAMILIES)
     ):
         raise ValueError("unique known motion families required")
+    max_tilt = 80 if c.get("task") == "capture" else 30
     if not (
         0 < a["reference_mps"] < c["world"]["speed_limit"]
-        and 0 < a["tilt_ref_deg"] <= a["loaded_ref_deg"] <= a["loaded_deg"] < 30
+        and 0 < a["tilt_ref_deg"] <= a["loaded_ref_deg"] <= a["loaded_deg"] < max_tilt
         and all(len(x) == 2 and 0 <= x[0] < x[1] for x in (a["fade_m"], a["drag_band"]))
         and len(a["residual_bound"]) == 4
         and all(v > 0 for v in a["residual_bound"])
@@ -49,6 +50,14 @@ def settings(config, smoke=False):
         ))
     ):
         raise ValueError("invalid F7-start controller parameters")
+    if c.get("task") == "capture":
+        cap = c.get("capture", {})
+        if not (
+            0 < float(cap.get("radius_m", 0)) <= 5
+            and c.get("motion_profile") == "highspeed"
+            and c.get("airframe")
+        ):
+            raise ValueError("capture task requires a radius, high-speed motion profile and airframe")
     if not all(integer(v) for v in (c["width"], c["ppo"]["epochs"], c["ppo"]["batch"])):
         raise ValueError("invalid PPO dimensions")
     p = c["long_range"]
@@ -271,6 +280,8 @@ def main():
             parser.error("missing run")
         return pack(root, batch)
     c = settings(a.config, a.smoke)
+    if c.get("task") == "capture":
+        parser.error("capture task is run with: python batch28.py ...")
     p = c["long_range"]
     if a.pilot or (a.smoke and batch == "batch22"):
         p.update(samples=1, seeds=p["seeds"][:1], native=[60], ideal=[250])

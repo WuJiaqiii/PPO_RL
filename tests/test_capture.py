@@ -1,0 +1,106 @@
+import math
+import unittest
+
+import torch
+
+from follow.capture import (
+    CaptureCampaign,
+    CaptureFlight,
+    _segment_origin_distance,
+    evaluate_capture,
+)
+from follow.train_capture import CaptureLearner
+from follow.plant import Plant, exp_so3
+from follow.runner import settings
+
+
+CONFIG = "configs/capture_highspeed.yaml"
+
+
+class CaptureTask(unittest.TestCase):
+    def setUp(self):
+        torch.set_num_threads(1)
+
+    def small(self):
+        c = settings(CONFIG)
+        c["long_range"].update(
+            samples=1,
+            seeds=[428101],
+            acquire_s=20,
+            windows_s=[20],
+            fixed_s=20,
+            warmup_s=10,
+            shift_s=10,
+            progress_s=10,
+        )
+        c["campaign"].update(families=["retain"], unseen=[])
+        c["center_sigma_px"] = 0.25
+        return c
+
+    def test_config_and_target_ramp(self):
+        c = settings(CONFIG)
+        self.assertEqual(c["task"], "capture")
+        self.assertEqual(c["capture"]["radius_m"], 1.0)
+        self.assertEqual(c["world"]["speed_limit"], 70)
+        from follow.fast_motion import draw
+
+        path, info = draw("retain", 1, 0, 2000)
+        self.assertGreater(info["target_max"], 49.0)
+        self.assertLess(float((path[1] - path[0]).__abs__().max()), 2.0)
+
+    def test_continuous_segment(self):
+        a = torch.tensor([[3.0, 0.0, 0.0], [0.0, 2.0, 0.0]])
+        b = torch.tensor([[-3.0, 0.0, 0.0], [0.0, -2.0, 0.0]])
+        d = _segment_origin_distance(a, b)
+        self.assertAlmostEqual(float(d[0]), 0.0, places=6)
+        self.assertAlmostEqual(float(d[1]), 0.0, places=6)
+        near = _segment_origin_distance(torch.tensor([[0.0, 2.0, 0.0]]), torch.tensor([[0.0, -2.0, 0.0]]))
+        self.assertAlmostEqual(float(near), 0.0, places=6)
+
+    def test_capture_evaluation(self):
+        c = self.small()
+        rows = evaluate_capture(c, {"capture": None}, 428101, "cpu")
+        self.assertEqual(len(rows), 6)
+        self.assertGreater(sum(r["captured"] for r in rows), 0)
+        self.assertTrue(all(r["peak_speed"] <= 70.0 for r in rows))
+        failed = [r for r in rows if not r["captured"]]
+        self.assertTrue(all(r["failure"] != "timeout" for r in failed) or not failed)
+
+    def test_capture_trainer_step(self):
+        c = self.small()
+        c["long_range"].update(
+            samples=1, seeds=[428101], acquire_s=8, windows_s=[8],
+            fixed_s=8, warmup_s=2, shift_s=4, progress_s=4,
+        )
+        c["campaign"].update(families=["retain"], unseen=[])
+        c["long_range"]["fit"].update(samples=1, chunk_s=2, chunks=1)
+        e = CaptureCampaign(c, [("train", "ideal", 60)], 428101, "cpu", "train")
+        s = CaptureFlight(c, e)
+        learner = CaptureLearner(c, "cpu")
+        stats = learner.ppo(s, 4)
+        self.assertIn("capture_rate", stats)
+        self.assertGreaterEqual(stats["capture_rate"], 0.0)
+
+    def test_highspeed_airframe_reaches_70(self):
+        c = settings(CONFIG)
+        a = c["airframe"]
+        p = Plant(1, "cpu")
+        for key in ("hover_thrust", "gravity", "thrust_delta", "thrust_min", "thrust_max", "substeps"):
+            if key in a:
+                p.cfg["physics"][key] = a[key]
+        p._rate_limits.fill_(a["rate_limit_rad_s"])
+        p.u.tau_rate.fill_(a["tau_rate"])
+        p.u.tau_thrust.fill_(a["tau_thrust"])
+        p.u.drag.fill_(a["drag"])
+        p.u.mass_ratio.fill_(a["mass"])
+        p.u.rot = exp_so3(torch.tensor([[0.0, -math.radians(65.0), 0.0]]), p._eye)
+        p.u.vel.zero_()
+        action = torch.zeros(1, 4)
+        action[0, 0] = 1.0
+        for _ in range(15 * 50):
+            p.integrate(action, p.dt)
+        self.assertGreater(float(p.u.vel.norm()), 70.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

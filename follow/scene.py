@@ -15,6 +15,8 @@ class LongCampaign(Plant):
         p = c["long_range"]
         fit = p["fit"]
         self.training = mode == "train"
+        self.airframe = c.get("airframe")
+        self.motion_profile = c.get("motion_profile", "standard")
         seconds = (
             fit["chunk_s"] * fit["chunks"]
             if self.training
@@ -33,11 +35,28 @@ class LongCampaign(Plant):
         camera = world["camera"]
         original = camera["min_px"]
         self.horizon = seconds * 50
-        draws = [draw(f, seed, i, self.horizon) for f in families for i in range(samples)]
+        draw_fn = draw
+        if self.motion_profile == "highspeed":
+            from .fast_motion import draw as draw_fn
+        draws = [draw_fn(f, seed, i, self.horizon) for f in families for i in range(samples)]
         self.info = [q for _, q in draws]
         n = len(draws)
         self.copies = 2 * len(blocks)
         super().__init__(n * self.copies, device)
+        if self.airframe:
+            for key in (
+                "hover_thrust", "gravity", "thrust_delta", "thrust_min",
+                "thrust_max", "substeps",
+            ):
+                if key in self.airframe:
+                    self.cfg["physics"][key] = self.airframe[key]
+            if "rate_limit_rad_s" in self.airframe:
+                self._rate_limits.fill_(float(self.airframe["rate_limit_rad_s"]))
+        self.hover_thrust = self.cfg["physics"]["hover_thrust"]
+        self.thrust_delta = self.cfg["physics"]["thrust_delta"]
+        envelope = c.get("envelope", {})
+        self.max_tilt_cos = float(np.cos(np.radians(envelope.get("max_tilt_deg", 30.0))))
+        self.min_heading_cos = float(envelope.get("min_heading_cos", 0.7))
         self.fleet = None
         if c.get("backend") == "airlib":
             from .airlib import Fleet
@@ -84,6 +103,14 @@ class LongCampaign(Plant):
         self.u.drag = field("drag")
         self.after = field("final_drag")
         self.u.mass_ratio = field("mass")
+        if self.airframe:
+            self.u.drag.fill_(float(self.airframe.get("drag", self.u.drag[0])))
+            self.after.fill_(float(self.airframe.get("drag", self.u.drag[0])))
+            self.u.mass_ratio.fill_(float(self.airframe.get("mass", 1.0)))
+            if "tau_rate" in self.airframe:
+                self.u.tau_rate.fill_(float(self.airframe["tau_rate"]))
+            if "tau_thrust" in self.airframe:
+                self.u.tau_thrust.fill_(float(self.airframe["tau_thrust"]))
         self.gust_amp = field("gust")
         self.wind_phase = field("phase")
         if self.fleet:
@@ -117,9 +144,12 @@ class LongCampaign(Plant):
         # Same launch region across all depths. Keep a full forward corridor and
         # room above/below for the scaled initial image offset.
         self.start = self.start.clone()
-        self.start[:, 0] = -1220.0
-        self.start[:, 1] *= 0.35
-        self.start[:, 2] = self.start[:, 2].clamp(-145.0, -90.0)
+        self.start[:, 0] = float(world.get("start_x_m", -1220.0))
+        self.start[:, 1] *= float(world.get("start_y_scale", 0.35))
+        if "start_z_m" in world:
+            self.start[:, 2] = float(world["start_z_m"])
+        else:
+            self.start[:, 2] = self.start[:, 2].clamp(-145.0, -90.0)
         self.ref = self.start.clone()
         self.u.pos = self.ref + shift
         first = (self.start + self.paths[1].repeat(self.copies, 1) - self.ref) / self.dt
@@ -232,7 +262,7 @@ class LongCampaign(Plant):
         capped = torch.cat([xy, err[:, 2:].clamp(-2, 2)], 1)
         return torch.cat([
             torch.where(self.visible[:, None], capped, 0.0),
-            u.vel, angles, u.rate, (u.thrust[:, None] - 9.81) / 3,
+            u.vel, angles, u.rate, (u.thrust[:, None] - self.hover_thrust) / self.thrust_delta,
         ], 1)
 
     def transition(self, command):
@@ -294,7 +324,8 @@ class LongCampaign(Plant):
             | (self.err > self.error_limit)
             | ((self.u.pos - self.ref).square().sum(1) > self.max_error_sq)
             | self.speed_bad
-            | (self.u.rot[:, 2, 2] < 0.866) | (self.u.rot[:, 0, 0] < 0.7)
+            | (self.u.rot[:, 2, 2] < self.max_tilt_cos)
+            | (self.u.rot[:, 0, 0] < self.min_heading_cos)
         )
         progress = ((prev - self.err) / self.dt).clamp(-6, 6)
         cost = (self.err / 3).square().log1p()

@@ -25,8 +25,8 @@ def failures(e, bad, strict=False):
         e.outside,
         e.err > e.error_limit,
         e.over if strict else e.speed_bad,
-        e.u.rot[:, 2, 2] < 0.866,
-        e.u.rot[:, 0, 0] < 0.7,
+        e.u.rot[:, 2, 2] < e.max_tilt_cos,
+        e.u.rot[:, 0, 0] < e.min_heading_cos,
     ]
     code = torch.full_like(e.age, len(REASONS) - 1)
     for i, x in reversed(list(enumerate(conditions, 1))):
