@@ -443,7 +443,7 @@ def plot_speed(rec, path):
     _plot_style(ax2)
     ax1.plot(t, rec["own_speed"], color=CYAN_HEX, lw=2.0, label="follower speed")
     ax1.plot(t, rec["target_speed"], color=ORANGE_HEX, lw=1.8, label="target speed (true)")
-    ax1.plot(t, rec["speed_des"], color=WHITE_HEX, lw=1.0, ls="--", alpha=0.75, label="desired speed")
+    ax1.plot(t[1:], rec["speed_des"][1:], color=WHITE_HEX, lw=1.0, ls="--", alpha=0.75, label="desired speed")
     ax1.set_ylabel("speed (m/s)", color=WHITE_HEX)
     ax1.set_title("Full-flight speed profile", color=WHITE_HEX, fontsize=14)
     ax1.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX)
@@ -486,17 +486,24 @@ def _setup_3d(ax, rank):
     ax.set_facecolor(DARK_HEX)
     for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
         axis.label.set_color(WHITE_HEX)
-        axis.set_tick_params(colors=WHITE_HEX)
+        axis.set_tick_params(colors=WHITE_HEX, labelsize=7, pad=0)
         axis.set_pane_color((0.04, 0.06, 0.09, 1.0))
         axis.line.set_color(LINE_HEX)
-    ax.view_init(elev=28, azim=-62)
-    ax.set_xlabel("X / north (m)")
-    ax.set_ylabel("Y / east (m)")
-    ax.set_zlabel("altitude (m)")
-    ax.set_title(f"3D trajectory  [{rank}]", color=WHITE_HEX, fontsize=13)
+    ax.set_proj_type("ortho")
+    ax.view_init(elev=30, azim=-64)
+    ax.set_xlabel("X (m)", labelpad=2)
+    ax.set_ylabel("Y (m)", labelpad=2)
+    ax.set_zlabel("Alt (m)", labelpad=5)
+    ax.zaxis.set_rotate_label(False)
+    ax.yaxis.set_rotate_label(False)
+    ax.xaxis.set_major_locator(plt.MaxNLocator(4))
+    ax.yaxis.set_major_locator(plt.MaxNLocator(4))
+    ax.zaxis.set_major_locator(plt.MaxNLocator(4))
+    ax.set_title(f"3D trajectory  [{rank}]", color=WHITE_HEX, fontsize=12, pad=2)
 
 
-def render_3d_frames(rec, fps, size=(960, 720)):
+def render_3d_frames(rec, fps, size=(1500, 650)):
+    """Render two 3D panels: full world trajectory and follower-relative trace."""
     idxs = sample_indices(rec, fps)
     target = rec["target"]
     own = rec["own"]
@@ -508,33 +515,60 @@ def render_3d_frames(rec, fps, size=(960, 720)):
     ymax = max(target[:, 1].max(), own[:, 1].max()) + 30
     zmin = min(alt_t.min(), alt_o.min()) - 25
     zmax = max(alt_t.max(), alt_o.max()) + 25
+    rel = own - target
+    rel_alt = -rel[:, 2]
+    rmax = max(30.0, float(np.abs(rel[:, :2]).max()) * 1.1)
     cidx = int(np.flatnonzero(rec["capture"])[0]) if rec["capture"].any() else None
-    cap_target = target[cidx] if cidx is not None else None
     W, H = size
     fig = plt.figure(figsize=(W / 100.0, H / 100.0), dpi=100)
     fig.patch.set_facecolor(DARK_HEX)
-    ax = fig.add_subplot(111, projection="3d")
-    _setup_3d(ax, "overall")
+    ax = fig.add_subplot(1, 2, 1, projection="3d")
+    axr = fig.add_subplot(1, 2, 2, projection="3d")
     frames = []
+    theta = np.linspace(0, 2 * np.pi, 18)
+    phi = np.linspace(0, np.pi, 9)
+    sx = np.outer(np.cos(theta), np.sin(phi))
+    sy = np.outer(np.sin(theta), np.sin(phi))
+    sz = np.outer(np.ones_like(theta), np.cos(phi))
     for j in idxs:
-        ax.clear()
-        _setup_3d(ax, f"t={rec['time'][j]:.1f}s")
-        ax.plot(target[:, 0], target[:, 1], alt_t, color=(1.0, 0.40, 0.25), lw=1.0, alpha=0.28)
-        ax.plot(own[:, 0], own[:, 1], alt_o, color=(0.2, 0.85, 0.95), lw=1.0, alpha=0.25)
+        for a in (ax, axr):
+            a.clear()
+            _setup_3d(a, f"t={rec['time'][j]:.1f}s")
+        # Full world trajectory.
+        ax.plot(target[:, 0], target[:, 1], alt_t, color=(1.0, 0.40, 0.25), lw=0.9, alpha=0.22)
+        ax.plot(own[:, 0], own[:, 1], alt_o, color=(0.2, 0.85, 0.95), lw=0.9, alpha=0.20)
         ax.plot(target[: j + 1, 0], target[: j + 1, 1], alt_t[: j + 1], color=(1.0, 0.40, 0.25), lw=2.0, label="target")
         ax.plot(own[: j + 1, 0], own[: j + 1, 1], alt_o[: j + 1], color=(0.2, 0.85, 0.95), lw=2.0, label="follower")
         ax.scatter(target[j, 0], target[j, 1], alt_t[j], color=(1.0, 0.35, 0.2), s=58, depthshade=False)
         ax.scatter(own[j, 0], own[j, 1], alt_o[j], color=(0.15, 0.95, 1.0), s=42, depthshade=False)
         if cidx is not None and j >= cidx:
-            ax.scatter(target[cidx, 0], target[cidx, 1], alt_t[cidx], color=(0.3, 1.0, 0.55), s=140, marker="*", depthshade=False)
+            ax.scatter(target[cidx, 0], target[cidx, 1], alt_t[cidx], color=(0.3, 1.0, 0.55), s=130, marker="*", depthshade=False)
         ax.set_xlim(xmin, xmax)
         ax.set_ylim(ymin, ymax)
         ax.set_zlim(zmin, zmax)
-        ax.set_box_aspect((max(xmax - xmin, 1), max(ymax - ymin, 1), max(zmax - zmin, 1)))
-        ax.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX, fontsize=8)
-        ax.text2D(0.02, 0.03, f"B33 | target speed {rec['target_speed'][j]:.1f} m/s | follower {rec['own_speed'][j]:.1f} m/s",
+        ax.set_box_aspect((max(xmax - xmin, 1), max(ymax - ymin, 1), max(zmax - zmin, 1) * 2.5))
+        ax.set_title(f"Full world trajectory [t={rec['time'][j]:.1f}s]", color=WHITE_HEX, fontsize=12, pad=2)
+        ax.legend(loc="upper right", facecolor=LEGEND_HEX, edgecolor=EDGE_HEX, labelcolor=WHITE_HEX, fontsize=8, framealpha=0.8)
+
+        # Relative (follower - target) view; target at origin and 1 m capture sphere.
+        axr.plot(rel[:, 0], rel[:, 1], rel_alt, color=(0.2, 0.85, 0.95), lw=1.0, alpha=0.22)
+        axr.plot(rel[: j + 1, 0], rel[: j + 1, 1], rel_alt[: j + 1], color=(0.2, 0.85, 0.95), lw=1.8)
+        axr.plot_wireframe(sx, sy, sz, color=GREEN_HEX, lw=0.55, alpha=0.7)
+        axr.scatter(0, 0, 0, color=(1.0, 0.35, 0.2), s=55, depthshade=False)
+        axr.scatter(rel[j, 0], rel[j, 1], rel_alt[j], color=(0.15, 0.95, 1.0), s=38, depthshade=False)
+        axr.set_xlim(-rmax, rmax)
+        axr.set_ylim(-rmax, rmax)
+        axr.set_zlim(-rmax, rmax)
+        axr.set_box_aspect((1, 1, 1))
+        axr.set_title("Follower relative to target (1 m sphere)", color=WHITE_HEX, fontsize=12, pad=2)
+        axr.text2D(
+            0.02, 0.02,
+            f"relative range {np.linalg.norm(rel[j]):.2f} m",
+            transform=axr.transAxes, color=WHITE_HEX, fontsize=8,
+        )
+        ax.text2D(0.02, 0.02, f"follower {rec['own_speed'][j]:.1f} m/s | target {rec['target_speed'][j]:.1f} m/s",
                   transform=ax.transAxes, color=WHITE_HEX, fontsize=8)
-        fig.subplots_adjust(left=0.0, right=1.0, bottom=0.0, top=1.0)
+        fig.subplots_adjust(left=0.02, right=0.98, bottom=0.02, top=0.93, wspace=0.12)
         fig.canvas.draw()
         arr = np.asarray(fig.canvas.buffer_rgba())[:, :, :3]
         frames.append(Image.fromarray(arr))
@@ -628,14 +662,18 @@ def write_telemetry(rec, summary, path):
 
 
 def visualize_record(rec, summary, out_dir, fps=10, render_3d=True, make_gifs=True,
-                     camera_size=(960, 540), three_d_size=(960, 720)):
+                     camera_size=(960, 540), three_d_size=(1500, 650)):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     idxs = sample_indices(rec, fps)
     save_mp4([camera_frame(rec, i, camera_size) for i in idxs], out / "camera.mp4", fps)
     camera_frames_all = [camera_frame(rec, i, camera_size) for i in idxs]
+    if len(idxs) > 8:
+        pick = [int(round(k * (len(idxs) - 1) / 7)) for k in range(8)]
+    else:
+        pick = list(range(len(idxs)))
     camera_contact_sheet(
-        camera_frames_all, range(len(idxs)), [rec["time"][i] for i in idxs],
+        camera_frames_all, pick, [rec["time"][idxs[i]] for i in pick],
         out / "camera_contact.png",
     )
     if make_gifs:
@@ -650,6 +688,7 @@ def visualize_record(rec, summary, out_dir, fps=10, render_3d=True, make_gifs=Tr
     plot_load(rec, out / "load_factor.png")
     if rec["capture"].any():
         cidx = int(np.flatnonzero(rec["capture"])[0])
+        cidx = int(round(0.72 * cidx))
     else:
         cidx = len(rec["time"]) - 1
     make_dashboard(
