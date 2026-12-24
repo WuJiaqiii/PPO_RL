@@ -82,6 +82,7 @@ capture:
   fov_assist_gain: 0.0
   fov_pan_margin_deg: 65.0
   fov_tilt_margin_deg: 45.0
+  heading_gain: 0.5
   reward:
     progress_weight: 0.02
     progress_cap_mps: 120.0

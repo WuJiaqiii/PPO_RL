@@ -73,6 +73,14 @@ class CaptureTask(unittest.TestCase):
         self.assertAlmostEqual(c["airframe"]["thrust_delta"] / 9.81, 2.0, places=2)
         self.assertEqual(c["world"]["bounds_m"][:2], [10000, 10000])
 
+    def test_b33_profile(self):
+        c = settings("configs/capture_fixedwing_b33.yaml")
+        self.assertEqual(c["world"]["camera"]["mode"], "gimbal_servo")
+        self.assertEqual(c["world"]["camera"]["gimbal_servo_rate_deg_s"], 180.0)
+        self.assertEqual(c["capture"]["guidance"], "apn")
+        self.assertTrue(c["capture"]["approach_speed_control"])
+        self.assertEqual(c["capture"]["approach_range_m"], 100.0)
+
     def test_batch30_variants(self):
         import batch30
 
