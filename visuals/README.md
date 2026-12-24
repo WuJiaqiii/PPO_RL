@@ -35,3 +35,29 @@ python visualize.py --config configs/capture_fixedwing_b33.yaml --variant b33_be
 
 The camera frames are a **synthetic projection** from AirLib camera pose, focal length,
 target size, gimbal angles and visibility; they are not Unreal/TurboPixel images.
+
+## B35 / 25 cm sample
+
+`visuals/b35_25cm/` is the same B35 25 cm geometry run:
+
+```text
+config   configs/capture_fixedwing_b35.yaml
+variant  b33_best
+seed     429101
+family   turns
+profile  ideal
+depth    150 m
+sphere   0.25 m
+```
+
+Summary: geometry capture at 8.26 s, min range 0.201 m,
+max specific-force load 4.76 g, max tilt 48.5 deg, visible fraction 99.76%.
+The 25 cm geometry entry happens at the end of the overtake; the camera can lose
+the target at the capture instant. The 0.25 m capture sphere is rendered in the
+3D relative view.
+
+```bash
+python visualize.py --config configs/capture_fixedwing_b35.yaml --variant b33_best \
+  --seed 429101 --family turns --profile ideal --depth 150 \
+  --out runs/b35_visuals/turns_ideal150_25cm
+```
