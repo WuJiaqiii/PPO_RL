@@ -145,6 +145,7 @@ class CaptureFlight:
         self.delta_action = e.u.pos.new_zeros(e.n, 4)
         self.delta = e.u.pos.new_zeros(e.n, 4)
         self.cmd = e.u.pos.new_zeros(e.n, 4)
+        self.speed_des = torch.zeros(e.n, device=e.u.pos.device)
 
     # -- target-state estimation -------------------------------------------------
     def update(self, o, raw, dt):
@@ -533,6 +534,7 @@ class FixedWingCaptureFlight(CaptureFlight):
             ).clamp(-0.45, 0.45)
         # Bank supplies the lateral acceleration; heading error is a fallback
         # when the target is nearly in line.
+        self.speed_des = speed_des.detach()
         bank_acc = torch.atan2(a_guid[:, 1], torch.full_like(a_guid[:, 1], 9.81))
         bank_des = (
             self.bank_gain * bank_acc
