@@ -31,12 +31,22 @@ CONDITIONS = {
     "target90": {"campaign": {"target_speed_mps": 90.0}},
     "yaw30": {"campaign": {"initial_attitude_deg": [0.0, 0.0, 30.0]}},
     "yaw60": {"campaign": {"initial_attitude_deg": [0.0, 0.0, 60.0]}},
+    "delay1": {"disturbance": {"actuator_delay_steps": 1}},
+    "delay2": {"disturbance": {"actuator_delay_steps": 2}},
+    "gust": {"wind_mps": 10.0, "disturbance": {"gust_amp": 0.8}},
+    "noise1": {"center_sigma_px": 1.0},
+    "gimbal_low": {"world": {"camera": {
+        "gimbal_servo_rate_deg_s": 90.0,
+        "gimbal_servo_accel_deg_s2": 300.0,
+        "gimbal_servo_gain": 6.0,
+    }}},
 }
 
 SUITES = {
     "nominal": ["nominal"],
     "rich": ["nominal", "target110", "init80", "init120", "roll20", "pitch20", "offset2", "wind10"],
     "hard": ["target90", "yaw30", "yaw60"],
+    "stability": ["nominal", "delay1", "delay2", "gust", "noise1", "gimbal_low", "init120", "target110"],
     "all": list(CONDITIONS),
 }
 

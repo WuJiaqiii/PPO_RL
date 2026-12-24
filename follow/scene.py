@@ -160,6 +160,13 @@ class LongCampaign(Plant):
             self.u.tau_rate.fill_(1 / 16)
             self.u.tau_thrust.fill_(0.005)
         self.delays = field("delay_steps")
+        disturbance = c.get("disturbance", {})
+        if "actuator_delay_steps" in disturbance:
+            self.delays.fill_(int(disturbance["actuator_delay_steps"]))
+        if "gust_amp" in disturbance:
+            self.gust_amp.fill_(float(disturbance["gust_amp"]))
+        if "wind_phase_deg" in disturbance:
+            self.wind_phase.fill_(float(disturbance["wind_phase_deg"]) * 3.141592653589793 / 180.0)
         self.index = torch.arange(self.n, device=device)
         self.buffer = torch.zeros(4, self.n, 4, device=device)
         self.tick = 0
