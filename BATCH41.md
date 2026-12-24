@@ -83,19 +83,22 @@ B37-PPO 仅在 evasive_degraded 比 B37 PN 高4.4 pp；evasive_hard 低6.7 pp。
 
 ### 3.3 Residual 强度消融
 
-以 B37-PPO 的 seed3001 为例（scale=0 即关闭 residual）：
+B37-PPO 三个训练种子合计（每个 scale 3 agents × 5 测试种子；scale=0 即关闭 residual）：
 
 | residual scale | evasive | evasive_hard | evasive_degraded |
 |---:|---:|---:|---:|
-| 0 | 9/15 | 2/15 | 3/15 |
-| 0.5 | 9/15 | 2/15 | 3/15 |
-| 1.0 | 9/15 | **1/15** | **4/15** |
+| 0 | 27/45（60.0%） | 6/45（13.3%） | 9/45（20.0%） |
+| 0.5 | 27/45（60.0%） | 6/45（13.3%） | 10/45（22.2%） |
+| 1.0 | 27/45（60.0%） | **3/45（6.7%）** | **11/45（24.4%）** |
 
-同一策略、同一测试种子上：
+B38-PPO seed3001 的 scale=0/1 都是 3/15、1/15、2/15，residual 没有可测效果。
 
-- full residual 在 evasive_degraded 上从3提升到4；
-- 在 evasive_hard 上从2降到1；
-- 说明 residual 学到的是一个**窄条件修正**：在它匹配的退化视觉下帮助，在更难的 hard 上变成负担；
+同一批策略、同一测试种子上：
+
+- scale 从0→1，evasive_degraded 从20.0%提升到24.4%（+4.4 pp）；
+- 同时 evasive_hard 从13.3%下降到6.7%（-6.7 pp）；
+- scale=0.5 时 evasive_hard 不下降、degraded 提升2.2 pp，说明 full residual 的“hard 伤害”来自过强的残差修正，而不是 base 本身；
+- residual 学到的是一个**窄条件修正**：在它匹配的退化视觉下帮助，在更难的 hard 上变成负担；
 - 不是“RL 在困难场景天然更强”，而是 residual 是否与当前条件匹配的问题。
 
 ### 3.4 Clean-trained vs mixed-trained PPO

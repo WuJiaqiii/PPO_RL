@@ -1,0 +1,55 @@
+{
+  "evasive": {
+    "n": 15,
+    "captured": 9,
+    "rate": 0.6,
+    "ci95": [
+      0.357464427565077,
+      0.8017577191740534
+    ],
+    "median_capture_s": 9.82,
+    "mean_min_distance": 0.3762321124474208,
+    "peak_speed": 124.60413360595703,
+    "peak_tilt": 59.922908782958984,
+    "failures": {
+      "position": 5,
+      "bounds": 1
+    }
+  },
+  "evasive_hard": {
+    "n": 15,
+    "captured": 1,
+    "rate": 0.06666666666666667,
+    "ci95": [
+      0.011866588606194856,
+      0.2981707755242399
+    ],
+    "median_capture_s": 16.82,
+    "mean_min_distance": 0.8845986813306809,
+    "peak_speed": 126.80807495117188,
+    "peak_tilt": 63.157100677490234,
+    "failures": {
+      "position": 7,
+      "speed": 2,
+      "timeout": 3,
+      "bounds": 2
+    }
+  },
+  "evasive_degraded": {
+    "n": 15,
+    "captured": 3,
+    "rate": 0.2,
+    "ci95": [
+      0.07047420643610414,
+      0.4518593533465045
+    ],
+    "median_capture_s": 8.1,
+    "mean_min_distance": 0.49569798161586126,
+    "peak_speed": 124.60728454589844,
+    "peak_tilt": 59.92854309082031,
+    "failures": {
+      "position": 9,
+      "bounds": 3
+    }
+  }
+}
