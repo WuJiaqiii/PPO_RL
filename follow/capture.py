@@ -466,7 +466,8 @@ class FixedWingCaptureFlight(CaptureFlight):
         speed = v.norm(dim=1)
         speed_des = v_des.norm(dim=1)
         throttle = (self.throttle_min + self.speed_gain * (speed_des - speed)).clamp(0.0, 1.0)
-        return torch.cat(((2.0 * throttle - 1.0)[:, None], rates / self.rate_scale), dim=1)
+        action = torch.cat(((2.0 * throttle - 1.0)[:, None], rates / self.rate_scale), dim=1)
+        return (action + self.delta_action).clamp(-1.0, 1.0)
 
 
 def make_capture_flight(c, e):
