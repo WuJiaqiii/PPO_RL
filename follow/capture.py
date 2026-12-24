@@ -433,8 +433,8 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.cl_alpha = float(self.airframe.get("cl_alpha", 3.5))
         self.mass = float(self.airframe.get("mass", 1.0))
         self.guidance = str(self.capture.get("guidance", "pd")).lower()
-        if self.guidance not in ("pd", "pp", "pn", "apn", "apn_terminal"):
-            raise ValueError("capture.guidance must be pd, pp, pn, apn or apn_terminal")
+        if self.guidance not in ("pd", "pp", "pn", "ppn", "apn", "apn_terminal"):
+            raise ValueError("capture.guidance must be pd, pp, pn, ppn, apn or apn_terminal")
         self.pn_gain = float(self.capture.get("pn_gain", 1.0))
         self.apn_target_gain = float(self.capture.get("apn_target_gain", 0.5))
         self.terminal_range = float(self.capture.get("terminal_range_m", 15.0))
@@ -496,6 +496,11 @@ class FixedWingCaptureFlight(CaptureFlight):
         v_des = v_des * (
             self.max_speed / v_des.norm(dim=1, keepdim=True).clamp_min(1e-6)
         ).clamp_max(1.0)
+        if self.guidance == "ppn":
+            # Pure PN does not use position/velocity-matching acceleration.
+            # Keep a target-velocity heading reference only for the heading
+            # fallback and the speed planner.
+            v_des = self.target_velocity
         v_xy = v_des[:, :2].norm(dim=1).clamp_min(30.0)
         psi_des = torch.atan2(v_des[:, 1], v_des[:, 0])
         gamma_v = torch.atan2(-v_des[:, 2], v_xy)
@@ -534,6 +539,11 @@ class FixedWingCaptureFlight(CaptureFlight):
             a_guid = a_vel + a_pn
             gamma_des = gamma_v
             speed_des = v_des.norm(dim=1)
+        elif self.guidance == "ppn":
+            # Pure proportional navigation acceleration only: N * Vc * (omega x rhat).
+            a_guid = a_pn
+            gamma_des = torch.zeros_like(gamma_v)
+            speed_des = torch.full_like(R, self.max_speed)
         elif self.guidance == "apn":
             a_guid = a_vel + a_apn
             gamma_des = gamma_v
@@ -545,8 +555,8 @@ class FixedWingCaptureFlight(CaptureFlight):
             if self.terminal_speed_control:
                 terminal_speed = (self.target_velocity.norm(dim=1) + closing_des).clamp_max(self.max_speed)
                 speed_des = torch.where(near, terminal_speed, speed_des)
-        if self.guidance in ("pn", "apn", "apn_terminal") and self.pn_vertical_gain:
-            if self.guidance == "pn":
+        if self.guidance in ("pn", "ppn", "apn", "apn_terminal") and self.pn_vertical_gain:
+            if self.guidance in ("pn", "ppn"):
                 a_normal = a_pn
             elif self.guidance == "apn":
                 a_normal = a_apn

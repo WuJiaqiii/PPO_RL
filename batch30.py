@@ -145,6 +145,8 @@ VARIANTS = {
         }},
         "capture": {"guidance": "apn", "reward": {"fov_weight": 0.2}},
     },
+    "e3_ppo_b37": {},
+    "e3_ppo_b38_ppn": {},
     "e3_ppo_pd": {
         "world": {"camera": {"mode": "gimbal"}},
         "capture": {"guidance": "pd", "reward": {"fov_weight": 0.2}},

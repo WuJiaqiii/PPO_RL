@@ -24,6 +24,8 @@ def main():
     ap.add_argument("--out", default="runs/b34_visuals/turns_ideal150")
     ap.add_argument("--fps", type=int, default=10)
     ap.add_argument("--max-seconds", type=float, default=30.0)
+    ap.add_argument("--initial-speed", type=float, default=None)
+    ap.add_argument("--target-speed", type=float, default=None)
     ap.add_argument("--no-3d", action="store_true")
     ap.add_argument("--no-gif", action="store_true")
     args = ap.parse_args()
@@ -32,6 +34,10 @@ def main():
     batch30.deep_update(c, batch30.VARIANTS.get(args.variant, {}))
     c["backend"] = "airlib"
     c.setdefault("wind_mps", 0.0)
+    if args.initial_speed is not None:
+        c["campaign"]["initial_speed_mps"] = args.initial_speed
+    if args.target_speed is not None:
+        c["campaign"]["target_speed_mps"] = args.target_speed
     rec, summary = record_episode(
         c, args.seed, args.family, args.profile, args.depth,
         max_seconds=args.max_seconds,

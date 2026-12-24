@@ -206,6 +206,18 @@ def record_episode(c, seed, family, profile, depth, device="cpu", max_seconds=30
         rec["load_longitudinal"] = z
 
     valid_vis = rec["visible"]
+    nominal_target_speed = float(c.get("campaign", {}).get("target_speed_mps", 100.0))
+    own_speed = rec["own_speed"]
+    if len(own_speed):
+        reach = np.flatnonzero(own_speed >= nominal_target_speed * 0.98)
+        time_to_target = float(t[reach[0]]) if len(reach) else None
+        reach105 = np.flatnonzero(own_speed >= 105.0)
+        time_to_105 = float(t[reach105[0]]) if len(reach105) else None
+        accel = np.gradient(own_speed, dt) if len(own_speed) >= 2 else np.zeros_like(own_speed)
+        max_accel = float(np.max(accel))
+        cap_speed = float(own_speed[int(np.flatnonzero(rec["capture"])[0])]) if rec["capture"].any() else None
+    else:
+        time_to_target = time_to_105 = max_accel = cap_speed = None
     summary = {
         "seed": int(seed),
         "family": family,
@@ -225,6 +237,10 @@ def record_episode(c, seed, family, profile, depth, device="cpu", max_seconds=30
         "capture_time_s": float(t[-1]) if captured and len(t) else None,
         "min_range_m": float(np.min(rec["range"])),
         "max_speed_mps": float(np.max(rec["own_speed"])),
+        "max_accel_mps2": max_accel,
+        "time_to_nominal_target_speed_s": time_to_target,
+        "time_to_105_mps_s": time_to_105,
+        "speed_at_capture_mps": cap_speed,
         "max_target_speed_mps": float(np.max(rec["target_speed"])),
         "max_load_g": float(np.max(rec["load_total"])),
         "max_normal_load_g": float(np.max(rec["load_normal"])),
