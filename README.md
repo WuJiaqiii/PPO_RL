@@ -4,6 +4,7 @@
 
 [Batch28 · 高速四旋翼 50 m/s 目标、1 m 首次进入捕获](BATCH28.md)
 [Batch29 · AirLib 高速固定翼 100 m/s 目标、1 m 首次进入捕获](BATCH29.md)
+[Batch29 · 后续方法调研与实验规划](BATCH29_RESEARCH_AND_EXPERIMENT_PLAN.md)
 
 > Batch28 是独立的高速捕获任务：目标 50 m/s，追踪机支持 Torch 6-DOF 和 AirLib 高速四旋翼，首次进入目标 1 m 球体即成功。旧的 8 m/s F7/AirLib F450 跟拍基准保持不变。
 
