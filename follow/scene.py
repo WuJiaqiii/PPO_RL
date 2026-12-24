@@ -3,6 +3,7 @@
 import numpy as np
 import torch
 from .plant import Plant, exp_so3
+from .gimbal import desired_angles, servo_step
 
 
 def conditions(p):
