@@ -576,20 +576,21 @@ def render_3d_frames(rec, fps, size=(1500, 650)):
     return frames
 
 
-def camera_contact_sheet(frames, idxs, times, path, cols=4):
-    idxs = list(idxs)[:cols * 2]
-    if not idxs:
+def camera_contact_sheet(frames, picks, times, path, cols=4):
+    picks = list(picks)[:cols * 2]
+    times = list(times)[:cols * 2]
+    if not picks:
         return
-    thumbs = [frames[i].resize((480, 270), Image.Resampling.LANCZOS) for i in idxs]
+    thumbs = [frames[i].resize((480, 270), Image.Resampling.LANCZOS) for i in picks]
     rows = (len(thumbs) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * 480, rows * 300), DARK_BG)
     draw = ImageDraw.Draw(sheet)
     font = _font(18)
-    for k, (im, i) in enumerate(zip(thumbs, idxs)):
+    for k, (im, tv) in enumerate(zip(thumbs, times)):
         x = (k % cols) * 480
         y = (k // cols) * 300
         sheet.paste(im, (x, y))
-        draw.text((x + 10, y + 274), f"t = {times[i]:.2f} s", font=font, fill=WHITE)
+        draw.text((x + 10, y + 274), f"t = {tv:.2f} s", font=font, fill=WHITE)
     sheet.save(path)
 
 
