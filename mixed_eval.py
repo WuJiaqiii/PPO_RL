@@ -27,6 +27,7 @@ def main():
     ap.add_argument("--seeds", nargs="+", type=int, default=[429101, 429102, 429103, 429104, 429105])
     ap.add_argument("--training", default=None, help="PPO training folder containing state.pt")
     ap.add_argument("--model", default="best", choices=("best", "last"))
+    ap.add_argument("--residual-scale", type=float, default=1.0)
     ap.add_argument("--name", default=None)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -51,7 +52,9 @@ def main():
         cc = apply_condition(c, CONDITIONS[cond])
         cond_rows = []
         for seed in args.seeds:
-            cond_rows.extend(evaluate_capture(cc, models, seed, device))
+            cond_rows.extend(evaluate_capture(
+                cc, models, seed, device, residual_scale=args.residual_scale
+            ))
         s = aggregate(cond_rows)
         report[cond] = s
         for r in cond_rows:

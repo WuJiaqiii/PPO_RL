@@ -295,7 +295,7 @@ class CaptureFlight:
 
 
 @torch.no_grad()
-def evaluate_capture(c, models, seed, device, validation=False):
+def evaluate_capture(c, models, seed, device, validation=False, residual_scale=1.0):
     """Evaluate fixed or residual-PPO controllers on the capture task."""
     p = c["long_range"]
     cases = conditions(p) if not validation else [("ideal", d) for d in p["fit"]["validation_depths"]]
@@ -328,7 +328,7 @@ def evaluate_capture(c, models, seed, device, validation=False):
         if nets:
             x = flight.actor()
             for sl, net in nets:
-                flight.delta[sl] = net(x[sl]).tanh()
+                flight.delta[sl] = residual_scale * net(x[sl]).tanh()
             reward, bad, timeout, captured = flight.transition(flight.delta)
         else:
             reward, bad, timeout, captured = flight.step()
