@@ -9,7 +9,7 @@ import torch
 from .capture import CaptureCampaign, make_capture_flight, evaluate_capture
 from .io import save, write
 from .ppo import Learner, Residual, clipped_step, gae, metrics
-from .train import plan
+from .schedule import plan
 
 
 class CaptureLearner(Learner):

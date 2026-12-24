@@ -1,9 +1,7 @@
-"""High-speed quad capture task: continuous first entry into a target sphere.
+"""Fixed-wing high-speed capture: first entry into a target sphere.
 
-The target is a prescribed high-speed reference.  The pursuer is a 6-DOF
-quad model with a velocity/attitude controller; its speed envelope comes from
-the ``airframe`` config.  This module is deliberately separate from the
-original 8 m/s filming task so that Batch23-27 remain reproducible.
+The target is a prescribed 100 m/s airborne reference.  The pursuer is the
+AirLib fixed-wing model with a bank-to-turn/rate-command controller.
 """
 
 import math
@@ -11,7 +9,28 @@ import math
 import torch
 
 from .scene import LongCampaign, conditions
-from .evaluate import REASONS, failures
+
+
+REASONS = (
+    "complete", "visibility", "near", "bounds", "position",
+    "speed", "tilt", "heading", "other",
+)
+
+
+def failures(e, bad, strict=False):
+    conditions = [
+        (~e.visible) & (not getattr(e, "shadow", False)),
+        e.range < e.near_limit,
+        e.outside,
+        e.err > e.error_limit,
+        e.over if strict else e.speed_bad,
+        e.u.rot[:, 2, 2] < e.max_tilt_cos,
+        e.u.rot[:, 0, 0] < e.min_heading_cos,
+    ]
+    code = torch.full_like(e.age, len(REASONS) - 1)
+    for i, x in reversed(list(enumerate(conditions, 1))):
+        code = torch.where(x, i, code)
+    return torch.where(bad, code, 0)
 
 
 def _segment_origin_distance(a, b):
@@ -28,14 +47,8 @@ class CaptureCampaign(LongCampaign):
 
     def __init__(self, c, blocks, seed, device, mode="test"):
         super().__init__(c, blocks, seed, device, mode)
-        if self.fleet is not None and not (
-            c.get("airframe", {}).get("airlib_highspeed", False)
-            or c.get("airframe", {}).get("airlib_fixedwing", False)
-        ):
-            raise ValueError(
-                "capture AirLib requires airframe.airlib_highspeed: the legacy "
-                "F450 AirLib backend is not a high-speed vehicle"
-            )
+        if self.fleet is None or not c.get("airframe", {}).get("airlib_fixedwing", False):
+            raise ValueError("capture requires the AirLib fixed-wing backend")
         self.capture_radius = float(c["capture"]["radius_m"])
         self.require_visible = bool(c["capture"].get("require_visible", True))
         self.reward_cfg = c["capture"].get("reward", {})
@@ -100,14 +113,7 @@ class CaptureCampaign(LongCampaign):
 
 
 class CaptureFlight:
-    """Velocity/position controller for a high-speed quad.
-
-    The actuator command is [normalised collective, body roll/pitch/yaw rate].
-    The attitude and rate dynamics remain in ``Plant``; this class only closes
-    the outer capture guidance loop and the body-rate loop around a desired
-    thrust vector.  The actor sees only visual target information and its own
-    state, matching the existing repo convention.
-    """
+    """Shared target-state estimation, residual-PPO and transition interface."""
 
     def __init__(self, c, e):
         self.e = e
@@ -163,79 +169,6 @@ class CaptureFlight:
         self.target_acc = target_acc.detach()
         self.prev_target_velocity = target.detach()
         self.age = self.age + 1
-
-    # -- geometric controller ----------------------------------------------------
-    def _desired_attitude(self, force):
-        """Return desired body-to-NED rotation from desired thrust vector.
-
-        Body z points opposite the thrust vector.  A world +X heading is
-        requested; the camera itself is stabilised in the scene, so this
-        choice only fixes the quad's yaw gauge.
-        """
-        mag = force.norm(dim=1, keepdim=True).clamp_min(1e-6)
-        z = -force / mag
-        x_ref = torch.tensor([1.0, 0.0, 0.0], device=force.device, dtype=force.dtype)
-        x = x_ref.expand_as(z) - z * (z * x_ref).sum(1, keepdim=True)
-        bad = x.norm(dim=1, keepdim=True) < 1e-4
-        if bool(bad.any()):
-            alt = torch.tensor([0.0, 1.0, 0.0], device=force.device, dtype=force.dtype)
-            alt = alt.expand_as(z) - z * (z * alt).sum(1, keepdim=True)
-            x = torch.where(bad, alt, x)
-        x = x / x.norm(dim=1, keepdim=True).clamp_min(1e-6)
-        y = torch.cross(z, x, dim=1)
-        return torch.stack((x, y, z), dim=2)
-
-    @staticmethod
-    def _attitude_error(r, r_des):
-        # World-frame rotation from current body axes to desired body axes.
-        r_err = r_des @ r.transpose(1, 2)
-        e_world = 0.5 * torch.stack(
-            (
-                r_err[:, 2, 1] - r_err[:, 1, 2],
-                r_err[:, 0, 2] - r_err[:, 2, 0],
-                r_err[:, 1, 0] - r_err[:, 0, 1],
-            ),
-            dim=1,
-        )
-        return r.transpose(1, 2) @ e_world.unsqueeze(2)
-
-    def command(self):
-        o = self.current
-        v = self.velocity
-        # raw is (current - target) in NED for gap=0.  Build a speed-limited
-        # desired velocity, then a desired acceleration.
-        v_des = self.target_velocity - self.pos_gain * self.raw
-        v_des = v_des * (self.max_speed / v_des.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1.0)
-        a_des = self.vel_gain * (v_des - v) + self.target_acc
-        a_des = a_des * (self.max_accel / a_des.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1.0)
-
-        # Plant model: a = thrust_vec + [0,0,g] + drag_acc.  The Torch
-        # high-speed model uses isotropic drag; AirLib uses six body-fixed
-        # drag faces (the streamlined high-speed model).  Compensate the
-        # matching drag so the attitude/thrust loop sees the same plant.
-        if getattr(self.e, "fleet", None) is not None:
-            body_v = torch.bmm(self.e.u.rot.transpose(1, 2), v.unsqueeze(2)).squeeze(2)
-            areas = self.airframe.get("airlib_drag_areas", [0.01868, 0.02048, 0.01868])
-            k = (
-                0.5
-                * 1.225
-                * 0.325
-                * torch.tensor(areas, device=v.device, dtype=v.dtype)
-            )
-            drag_body = k * body_v.abs() * body_v
-            drag = torch.bmm(self.e.u.rot, drag_body.unsqueeze(2)).squeeze(2)
-        else:
-            drag = float(self.airframe.get("drag", 0.0)) * v * v.norm(dim=1, keepdim=True)
-        force = a_des - torch.stack(
-            (torch.zeros_like(v[:, 0]), torch.zeros_like(v[:, 0]), torch.full_like(v[:, 0], 9.81)),
-            dim=1,
-        ) + drag
-        mag = force.norm(dim=1, keepdim=True)
-        r_des = self._desired_attitude(force)
-        e_body = self._attitude_error(self.e.u.rot, r_des).squeeze(-1)
-        rate = (self.att_gain * e_body).clamp(-self.max_rate, self.max_rate)
-        thrust = ((mag.squeeze(1) - self.hover) / self.thrust_delta).clamp(-1.0, 1.0)
-        return torch.cat((thrust[:, None], rate / self.max_rate), dim=1)
 
     def actor(self):
         self.cmd = self.command()

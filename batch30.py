@@ -1,4 +1,4 @@
-"""Batch30: fixed-wing guidance/camera ablation runner."""
+"""Fixed-wing guidance/camera ablation runner (Batch30/31)."""
 
 import argparse
 import csv
@@ -11,7 +11,7 @@ import torch
 
 from follow.capture import evaluate_capture
 from follow.io import digest, lock, write
-from follow.runner import settings
+from follow.config import settings
 from follow.train_capture import models_capture, train_capture
 
 

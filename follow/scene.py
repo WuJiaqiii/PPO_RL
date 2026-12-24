@@ -3,7 +3,6 @@
 import numpy as np
 import torch
 from .plant import Plant, exp_so3
-from .motion import draw
 
 
 def conditions(p):
@@ -16,7 +15,8 @@ class LongCampaign(Plant):
         fit = p["fit"]
         self.training = mode == "train"
         self.airframe = c.get("airframe")
-        self.motion_profile = c.get("motion_profile", "standard")
+        if c.get("motion_profile") != "fixedwing":
+            raise ValueError("this branch supports only the fixedwing task")
         seconds = (
             fit["chunk_s"] * fit["chunks"]
             if self.training
@@ -44,11 +44,7 @@ class LongCampaign(Plant):
         self.gimbal_servo_gain = float(camera.get("gimbal_servo_gain", 8.0))
         self.shadow = bool(c.get("diagnostics", {}).get("shadow", False))
         self.horizon = seconds * 50
-        draw_fn = draw
-        if self.motion_profile == "highspeed":
-            from .fast_motion import draw as draw_fn
-        elif self.motion_profile == "fixedwing":
-            from .fixedwing_motion import draw as draw_fn
+        from .fixedwing_motion import draw as draw_fn
         draws = [draw_fn(f, seed, i, self.horizon) for f in families for i in range(samples)]
         self.info = [q for _, q in draws]
         n = len(draws)
@@ -78,16 +74,11 @@ class LongCampaign(Plant):
         envelope = c.get("envelope", {})
         self.max_tilt_cos = float(np.cos(np.radians(envelope.get("max_tilt_deg", 30.0))))
         self.min_heading_cos = float(envelope.get("min_heading_cos", 0.7))
-        self.fleet = None
-        if c.get("backend") == "airlib":
-            if c.get("airframe", {}).get("airlib_fixedwing", False):
-                from .airlib import FixedWingFleet
-                self.fleet = FixedWingFleet(self.n)
-            else:
-                from .airlib import Fleet
-                highspeed = bool(c.get("airframe", {}).get("airlib_highspeed", False))
-                self.fleet = Fleet(self.n, highspeed=highspeed)
-            self.wind_scale = c["wind_mps"]
+        if c.get("backend") != "airlib":
+            raise ValueError("fixed-wing capture requires backend: airlib")
+        from .airlib import FixedWingFleet
+        self.fleet = FixedWingFleet(self.n)
+        self.wind_scale = c["wind_mps"]
         self.age = torch.zeros(self.n, dtype=torch.long, device=device)
         self.limits = torch.tensor(world["bounds_m"], device=device)
         self.gap = torch.full((self.n,), float(c["gap"]), device=device)

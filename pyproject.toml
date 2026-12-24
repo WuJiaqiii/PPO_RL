@@ -3,9 +3,9 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ppo-filming"
+name = "fixedwing-capture"
 version = "31.0.0"
-description = "F7-start visual filming simulation and residual PPO"
+description = "Fixed-wing 1 m first-entry capture benchmark with AirLib and residual PPO"
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6", "torch>=2.1", "numpy>=1.23"]
 

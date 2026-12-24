@@ -90,11 +90,12 @@ source ~/miniconda3/etc/profile.d/conda.sh
 conda activate airsim
 git pull --ff-only
 
-python -u batch28.py all \
+python -u batch30.py all \
+  --variant e1_pd \
   --backend airlib \
   --config configs/capture_fixedwing.yaml \
-  --out runs/b29_fw_ppo \
-  --train-seed 2901
+  --out runs/b29_legacy \
+  --seeds 429101 429102
 ```
 
 注意当前 B29 只在 AirLib 后端提供固定翼；Torch 后端没有固定翼机体，不应直接使用 `--backend torch`。8 次更新是第一阶段 smoke；正式大训练应在终端控制器改善后再进行。
@@ -107,4 +108,4 @@ python -u batch28.py all \
 - `follow/capture.py`：`FixedWingCaptureFlight` 固定翼自动驾驶、升力配平和横向加速度滚转。
 - `follow/scene.py`：`start_modes` 与固定翼 AirLib 选择。
 - `configs/capture_fixedwing.yaml`：固定翼配置。
-- 测试：`python -m unittest discover -s tests -q`；远程构建 AirLib 后 30 项全部通过。
+- 测试：`python -m unittest discover -s tests -q`；远程构建 AirLib 后当前测试全部通过。
