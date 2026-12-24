@@ -176,7 +176,7 @@ class CaptureFlight:
         first = self.age <= 0
         target = torch.where(first, measured, self.target_velocity + gain * (measured - self.target_velocity))
         if self.coast_target:
-            target = torch.where(seen, target, self.target_velocity)
+            target = torch.where(seen[:, None], target, self.target_velocity)
         acc_measured = (target - self.prev_target_velocity) / dt
         acc_gain = dt / (dt + self.accel_tau)
         target_acc = torch.where(
