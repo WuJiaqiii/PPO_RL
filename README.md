@@ -1,7 +1,7 @@
 # 高速固定翼 1 m 球首次进入捕获
 
 当前分支：`experiment/b30-fixedwing-guidance-ablations`  
-当前版本：36.0.0
+当前版本：37.0.0
 
 本分支只保留当前固定翼实验栈：AirLib 高速固定翼、100 m/s 目标、125 m/s 速度上限、10 km 场地、1 m 球首次进入、视觉/云台 FOV 与制导消融。
 
@@ -30,14 +30,16 @@
 | gimbal_servo + feedforward（B32） | 63/75（84.0%） |
 | gimbal_servo fast + feedforward（B32） | 65/75（86.7%） |
 | **B33 早期减速 + 快伺服 + 前馈（1 m，可见）** | **150/150（100%，10 种子）** |
-| **B35 PN + 25 cm 几何进入** | **240/300（80.0%，20 种子）** |
-| B35 25 cm 可见进入 | 0/75（5 种子） |
+| **B35 PN + 25 cm 几何进入** | 240/300（80.0%，20 种子） |
+| **B37 body-frame 滚转映射 + bank_gain1.8** | **296/300（98.7%，20 种子）** |
+| B37 25 cm 可见进入 | 0/75（5 种子；按当前几何口径不要求） |
+| B37-B 25 cm 8 场景综合 | 1985/2400（82.7%，20 种子） |
 | gimbal + terminal | 61/75（81.3%） |
 | gimbal + PP | 25/75（33.3%） |
 
 当前最佳：
 - **1 m**：**B33**（3D APN + 快伺服前馈 + 早期减速 + 云台预指向），主测试 150/150；扩展集 594/600。
-- **25 cm**：**B35**（3D PN1.5 + 早期减速，几何进入），20 种子名义 240/300（80.0%）；25 cm 可见进入 0/75。干扰大batch 20 种子 × 8 条件仅 1600/2400（66.7%），执行器延迟 40 ms 下 29.7%。B35 的 25 cm 尚未达到 95%。
+- **25 cm**：**B37**（3D PN1.5 + body-frame 滚转映射 + bank_gain1.8 + 早期减速，几何进入），20 种子名义 **296/300（98.7%）**；25 cm 可见进入 0/75（按当前几何口径不要求）。B37-B 8 场景 20 种子综合 1985/2400（82.7%）；40 ms 延迟下 40.0%。
 - **B36-A 重捕获**：20 种子 nominal 240/300，无增益；turn-back 防止飞出边界，但没有完成第二次捕获。
 - **B36-B 延迟补偿**：20 种子 delay1 191/300、delay2 97/300，合计 288/600（B35 273/600），+15/600，瓶颈在内环指令延迟。
 
@@ -76,6 +78,16 @@ python -u batch30.py full \
   --variant stress_init120 \
   --out runs/b33_rich_final \
   --seeds 429101 429102 429103 429104 429105
+
+# B37 25 cm 名义（大样本）
+python -u validate.py --config configs/capture_fixedwing_b37.yaml \
+  --variant b33_best --suite nominal --seeds 429101 429102 429103 429104 429105 429106 429107 429108 429109 429110 429111 429112 429113 429114 429115 429116 429117 429118 429119 429120 \
+  --out runs/b37_nominal
+
+# B37-B 多场景
+python -u validate.py --config configs/capture_fixedwing_b37_delay.yaml \
+  --variant b33_best --suite stability --seeds 429101 429102 429103 429104 429105 429106 429107 429108 429109 429110 429111 429112 429113 429114 429115 429116 429117 429118 429119 429120 \
+  --out runs/b37b_stability
 
 # B36-A 目标丢失重捕获
 python -u validate.py --config configs/capture_fixedwing_b36_reacquire.yaml \
@@ -142,6 +154,8 @@ python -m unittest discover -s tests -q
 - `visualize.py` / `follow/visualize.py`：单回合遥测、3D/曲线/相机视频与 dashboard。
 - `configs/capture_fixedwing_b33.yaml`：1 m B33 完整算法配置。
 - `configs/capture_fixedwing_b35.yaml`：25 cm B35 几何捕获配置。
+- `configs/capture_fixedwing_b37.yaml`：B37 机体系滚转 + bank_gain1.8 的 25 cm 配置。
+- `configs/capture_fixedwing_b37_delay.yaml`：B37-B 加延迟预测配置。
 - `configs/capture_fixedwing_b36_reacquire.yaml`：B36-A 目标丢失重捕获配置。
 - `configs/capture_fixedwing_b36_delay.yaml`：B36-B 执行器延迟补偿配置。
 - `configs/capture_fixedwing.yaml`：B31/B32 基础配置。
@@ -182,7 +196,9 @@ python -m unittest discover -s tests -q
 - [Batch34 · 算法结构、验证补全与可视化](BATCH34.md)
 - [Batch35 · 25 cm 捕获、干扰与大批量稳定性测试](BATCH35.md)
 - [Batch36 · 目标丢失重捕获与执行器延迟补偿](BATCH36.md)
+- [Batch37 · 机体系滚转映射与 25 cm 95% 名义结果](BATCH37.md)
 - [当前算法结构](ALGORITHM.md)
 - [B35 25 cm 可视化](visuals/b35_25cm/)
+- [B37 25 cm 可视化](visuals/b37_25cm/)
 
 历史 Batch21–28 的旧四旋翼/8 m/s 代码和文档已从本分支清理；它们仍可通过 Git 历史恢复。
