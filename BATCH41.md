@@ -107,6 +107,15 @@ B39 clean-trained PPO（只有 routine→complex，无 noise/delay/evasive）在
 | B39 clean B37-PPO（3 agents，5 seeds） | 27/45（60.0%） | **7/45（15.6%）** | 11/45（24.4%） |
 | B40 mixed/evasive B37-PPO（3 agents，5 seeds） | 27/45（60.0%） | 3/45（6.7%） | 11/45（24.4%） |
 
+B38 pure-PN 基座也补做了同一对照：
+
+| 训练分布 | evasive | evasive_hard | evasive_degraded |
+|---|---:|---:|---:|
+| B39 clean B38-PPO | 9/45（20.0%） | 3/45（6.7%） | 6/45（13.3%） |
+| B40 mixed/evasive B38-PPO | 10/45（22.2%） | 3/45（6.7%） | 6/45（13.3%） |
+
+B38 基座的 clean/mixed 差异只有 evasive +2.2 pp，hard/degraded 完全相同；negative transfer 主要出现在 B37 augmented-PN 基座。
+
 **混合/更困难训练并没有提高 evasive_hard；反而比 clean-trained PPO 更差**（6.7% vs15.6%，不同 agent 但同测试集）。这属于典型的 negative transfer/分布竞争：
 
 - 更多靠近噪声/延迟的样本改变了 residual；
