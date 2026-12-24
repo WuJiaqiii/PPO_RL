@@ -85,6 +85,7 @@ SUITES = {
     "speed": ["nominal", "init80", "init120", "init125"],
     "mixed": ["nominal", "delay1", "delay2", "noise1", "init80", "init120", "init125",
               "mixed_combo", "mixed_hard", "mixed_high"],
+    "mixed_complex": ["complex", "complex_hard"],
     "state_ref": ["full_gimbal", "shadow"],
     "all": list(CONDITIONS),
 }
