@@ -26,10 +26,10 @@ class CaptureCampaign(LongCampaign):
 
     def __init__(self, c, blocks, seed, device, mode="test"):
         super().__init__(c, blocks, seed, device, mode)
-        if self.fleet is not None:
+        if self.fleet is not None and not c.get("airframe", {}).get("airlib_highspeed", False):
             raise ValueError(
-                "the capture branch uses its 6-DOF high-speed Torch quad; "
-                "the legacy F450 AirLib backend is not a high-speed vehicle"
+                "capture AirLib requires airframe.airlib_highspeed: the legacy "
+                "F450 AirLib backend is not a high-speed vehicle"
             )
         self.capture_radius = float(c["capture"]["radius_m"])
         self.require_visible = bool(c["capture"].get("require_visible", True))

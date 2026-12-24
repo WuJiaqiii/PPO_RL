@@ -13,6 +13,11 @@ from follow.train_capture import CaptureLearner
 from follow.plant import Plant, exp_so3
 from follow.runner import settings
 
+try:
+    from follow.airlib import Fleet, LIB
+except Exception:  # pragma: no cover - optional native backend
+    Fleet, LIB = None, None
+
 
 CONFIG = "configs/capture_highspeed.yaml"
 
@@ -100,6 +105,41 @@ class CaptureTask(unittest.TestCase):
         for _ in range(15 * 50):
             p.integrate(action, p.dt)
         self.assertGreater(float(p.u.vel.norm()), 70.0)
+
+    def _highspeed_plant(self):
+        c = settings(CONFIG)
+        a = c["airframe"]
+        p = Plant(1, "cpu")
+        for key in ("hover_thrust", "gravity", "thrust_delta", "thrust_min", "thrust_max", "substeps"):
+            if key in a:
+                p.cfg["physics"][key] = a[key]
+        p._rate_limits.fill_(a["rate_limit_rad_s"])
+        p.u.tau_rate.fill_(a["tau_rate"])
+        p.u.tau_thrust.fill_(a["tau_thrust"])
+        p.u.drag.fill_(a["drag"])
+        p.u.mass_ratio.fill_(a["mass"])
+        return p
+
+    @unittest.skipUnless(LIB is not None and LIB.exists(), "build AirLib first")
+    def test_highspeed_airlib_reaches_70(self):
+        p = self._highspeed_plant()
+        p.u.rot = exp_so3(torch.tensor([[0.0, -math.radians(65.0), 0.0]]), p._eye)
+        p.u.vel.zero_()
+        fleet = Fleet(1, highspeed=True)
+        action = torch.zeros(1, 4)
+        action[0, 0] = 1.0
+        wind = torch.zeros(1)
+        for _ in range(15 * 50):
+            fleet.step(p.u, action, wind)
+        self.assertGreater(float(p.u.vel.norm()), 70.0)
+
+    @unittest.skipUnless(LIB is not None and LIB.exists(), "build AirLib first")
+    def test_capture_airlib_smoke(self):
+        c = self.small()
+        c.update(backend="airlib", wind_mps=0.0)
+        c["center_sigma_px"] = 0.0
+        rows = evaluate_capture(c, {"capture": None}, 428101, "cpu")
+        self.assertGreater(sum(r["captured"] for r in rows), 0)
 
 
 if __name__ == "__main__":

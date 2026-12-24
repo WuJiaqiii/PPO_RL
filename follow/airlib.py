@@ -8,15 +8,16 @@ LIB = Path(__file__).resolve().parents[1] / "build/airlib.so"
 
 
 class Fleet:
-    def __init__(self, n):
+    def __init__(self, n, highspeed=False):
         self.lib = lib = ct.CDLL(str(LIB))
-        lib.create_fleet.argtypes = [ct.c_int]
+        lib.create_fleet.argtypes = [ct.c_int, ct.c_int]
         lib.create_fleet.restype = ct.c_void_p
         lib.free_fleet.argtypes = [ct.c_void_p]
         lib.free_fleet.restype = None
         lib.step_fleet.argtypes = [ct.c_void_p] * 5
         lib.step_fleet.restype = ct.c_int
-        self.ptr = lib.create_fleet(n)
+        self.highspeed = bool(highspeed)
+        self.ptr = lib.create_fleet(n, int(self.highspeed))
         if not self.ptr:
             raise MemoryError("AirLib fleet")
         self.close = finalize(self, lib.free_fleet, self.ptr)

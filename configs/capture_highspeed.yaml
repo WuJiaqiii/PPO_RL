@@ -1,3 +1,4 @@
+wind_mps: 0.0
 world:
   bounds_m: [20000, 10000, 1000]
   altitude_m: [50, 500]
@@ -38,6 +39,7 @@ envelope:
   max_tilt_deg: 80.0
   min_heading_cos: -1.0
 airframe:
+  airlib_highspeed: true
   hover_thrust: 9.81
   thrust_delta: 24.525
   thrust_min: 0.0

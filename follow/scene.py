@@ -60,7 +60,8 @@ class LongCampaign(Plant):
         self.fleet = None
         if c.get("backend") == "airlib":
             from .airlib import Fleet
-            self.fleet = Fleet(self.n)
+            highspeed = bool(c.get("airframe", {}).get("airlib_highspeed", False))
+            self.fleet = Fleet(self.n, highspeed=highspeed)
             self.wind_scale = c["wind_mps"]
         self.age = torch.zeros(self.n, dtype=torch.long, device=device)
         self.limits = torch.tensor(world["bounds_m"], device=device)
