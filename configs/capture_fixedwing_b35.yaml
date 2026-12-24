@@ -65,7 +65,6 @@ capture:
   guidance: pn
   pn_gain: 1.5
   require_visible: false
-  require_visible: true
   max_accel_mps2: 20.0
   position_gain: 0.5
   velocity_gain: 1.8
