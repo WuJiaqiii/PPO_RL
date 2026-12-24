@@ -152,6 +152,30 @@ class CaptureTask(unittest.TestCase):
         rows = evaluate_capture(c, {"capture": None}, 428101, "cpu")
         self.assertGreater(sum(r["captured"] for r in rows), 0)
 
+    def test_camera_modes_and_diagnostics(self):
+        for mode in ("world", "body", "gimbal"):
+            c = self.small()
+            c["center_sigma_px"] = 0.0
+            c["world"]["camera"]["mode"] = mode
+            rows = evaluate_capture(c, {"capture": None}, 428101, "cpu")
+            self.assertEqual(len(rows), 6)
+            self.assertTrue(all("fov_margin_min" in r for r in rows))
+            self.assertTrue(all("visible_fraction" in r for r in rows))
+        c = self.small()
+        c["center_sigma_px"] = 0.0
+        c["diagnostics"] = {"shadow": True}
+        rows = evaluate_capture(c, {"capture": None}, 428101, "cpu")
+        self.assertTrue(all(r["shadow"] for r in rows))
+
+    def test_batch30_variants(self):
+        import batch30
+
+        c = settings("configs/capture_fixedwing.yaml")
+        batch30.deep_update(c, batch30.VARIANTS["e2_gimbal"])
+        self.assertEqual(c["world"]["camera"]["mode"], "gimbal")
+        self.assertEqual(c["capture"]["guidance"], "apn_terminal")
+        self.assertEqual(batch30.VARIANTS["e0_shadow"]["diagnostics"]["shadow"], True)
+
     def test_fixedwing_target_start_speed(self):
         import numpy as np
         for family in ("retain", "surge", "turns", "climb", "mixed"):
