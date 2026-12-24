@@ -453,6 +453,8 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.terminal_max_closing = float(self.capture.get("terminal_max_closing_mps", 25.0))
         self.terminal_gain = float(self.capture.get("terminal_gain", 1.0))
         self.pp_closure = float(self.capture.get("pp_closure_mps", 20.0))
+        self.pn_vertical_gain = float(self.capture.get("pn_vertical_gain", 0.5))
+        self.terminal_speed_control = bool(self.capture.get("terminal_speed_control", False))
 
     @staticmethod
     def _euler(r):
@@ -518,6 +520,18 @@ class FixedWingCaptureFlight(CaptureFlight):
             a_guid = torch.where(near[:, None], a_vel + a_terminal, a_vel + a_apn)
             gamma_des = gamma_v
             speed_des = v_des.norm(dim=1)
+            if self.terminal_speed_control:
+                terminal_speed = (self.target_velocity.norm(dim=1) + closing_des).clamp_max(self.max_speed)
+                speed_des = torch.where(near, terminal_speed, speed_des)
+        if self.guidance in ("pn", "apn", "apn_terminal") and self.pn_vertical_gain:
+            if self.guidance == "pn":
+                a_normal = a_pn
+            elif self.guidance == "apn":
+                a_normal = a_apn
+            else:
+                a_normal = torch.where(near[:, None], a_terminal, a_apn)
+            vertical = self.pn_vertical_gain * torch.atan2(-a_normal[:, 2], torch.full_like(a_normal[:, 2], 9.81))
+            gamma_des = (gamma_des + vertical).clamp(-0.45, 0.45)
         if self.guidance != "pd":
             a_guid = a_guid * (
                 self.max_accel / a_guid.norm(dim=1, keepdim=True).clamp_min(1e-6)

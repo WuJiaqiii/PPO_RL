@@ -153,7 +153,7 @@ class CaptureTask(unittest.TestCase):
         self.assertGreater(sum(r["captured"] for r in rows), 0)
 
     def test_camera_modes_and_diagnostics(self):
-        for mode in ("world", "body", "gimbal"):
+        for mode in ("world", "body", "gimbal", "gimbal_servo"):
             c = self.small()
             c["center_sigma_px"] = 0.0
             c["world"]["camera"]["mode"] = mode
