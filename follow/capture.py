@@ -468,6 +468,8 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.reacquire_lost = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
         self.reacquire_search = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
         self.reacquire_sign = torch.ones(e.n, device=e.u.pos.device)
+        self.delay_compensate = bool(self.capture.get("delay_compensate", False))
+        self.control_delay_steps = int(c.get("disturbance", {}).get("actuator_delay_steps", 0))
         self.approach_closing_time = float(self.capture.get("approach_closing_time_s", 0.0))
 
     @staticmethod
@@ -484,7 +486,7 @@ class FixedWingCaptureFlight(CaptureFlight):
     def command(self):
         v = self.velocity
         speed = v.norm(dim=1)
-        v_des = self.target_velocity - self.pos_gain * self.raw
+        v_des = self.target_velocity - self.pos_gain * raw_ctrl
         v_des = v_des * (
             self.max_speed / v_des.norm(dim=1, keepdim=True).clamp_min(1e-6)
         ).clamp_max(1.0)
@@ -492,11 +494,21 @@ class FixedWingCaptureFlight(CaptureFlight):
         psi_des = torch.atan2(v_des[:, 1], v_des[:, 0])
         gamma_v = torch.atan2(-v_des[:, 2], v_xy)
         phi, theta, psi = self._euler(self.e.u.rot)
-        hdg_err = self._wrap(psi_des - psi)
+        phi_ctrl, theta_ctrl, psi_ctrl = phi, theta, psi
+        raw_ctrl = self.raw
+        if self.delay_compensate and self.control_delay_steps > 0:
+            delay_s = self.control_delay_steps * self.e.dt
+            # The command reaches the actuator delay_s later; control the
+            # predicted attitude and predicted target-relative geometry.
+            phi_ctrl = phi + self.e.u.rate[:, 0] * delay_s
+            theta_ctrl = theta + self.e.u.rate[:, 1] * delay_s
+            psi_ctrl = psi + self.e.u.rate[:, 2] * delay_s
+            raw_ctrl = self.raw + (v - self.target_velocity) * delay_s
+        hdg_err = self._wrap(psi_des - psi_ctrl)
         a_vel = self.vel_gain * (v_des - v)
         a_pd = a_vel + self.target_acc
         R, rhat, v_rel, closing, a_pn, a_apn = los_terms(
-            self.raw, v, self.target_velocity, self.target_acc,
+            raw_ctrl, v, self.target_velocity, self.target_acc,
             self.pn_gain, self.apn_target_gain,
         )
         near = R < self.terminal_range
@@ -557,7 +569,7 @@ class FixedWingCaptureFlight(CaptureFlight):
             ).clamp(0.0, 1.0)
             gamma_des = (gamma_des + braking * self.overspeed_climb).clamp(-0.45, 0.45)
         R_body = self.e.u.rot
-        _, az, el = body_los(self.raw, R_body)
+        _, az, el = body_los(raw_ctrl, R_body)
         if self.fov_assist_gain > 0.0 and getattr(self.e, "camera_mode", "world") in (
             "body", "gimbal", "gimbal_servo"
         ):
@@ -602,10 +614,10 @@ class FixedWingCaptureFlight(CaptureFlight):
             speed_des = torch.where(
                 search, self.target_velocity.norm(dim=1), speed_des
             )
-        p_des = self.att_gain * (bank_des - phi)
-        q_des = self.att_gain * (pitch_des - theta)
+        p_des = self.att_gain * (bank_des - phi_ctrl)
+        q_des = self.att_gain * (pitch_des - theta_ctrl)
         # Coordinated turn rate; no independent nose yaw when wings are level.
-        r_des = 9.81 * torch.tan(phi.clamp(-self.max_bank, self.max_bank)) / v.norm(dim=1).clamp_min(30.0)
+        r_des = 9.81 * torch.tan(phi_ctrl.clamp(-self.max_bank, self.max_bank)) / v.norm(dim=1).clamp_min(30.0)
         rates = torch.stack((p_des, q_des, r_des), dim=1).clamp(-self.max_rate, self.max_rate)
         throttle = (self.throttle_min + self.speed_gain * (speed_des - speed)).clamp(0.0, 1.0)
         action = torch.cat(((2.0 * throttle - 1.0)[:, None], rates / self.rate_scale), dim=1)
