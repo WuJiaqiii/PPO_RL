@@ -1,0 +1,11 @@
+model B38_MIXEDPPO_last_s3002 conditions ['nominal', 'delay1', 'delay2', 'noise1', 'init80', 'init120', 'init125', 'mixed_combo', 'mixed_hard', 'mixed_high']
+nominal         68/75   90.7% median=8.370000000000001
+delay1          65/75   86.7% median=8.34
+delay2          38/75   50.7% median=7.960000000000001
+noise1          63/75   84.0% median=8.4
+init80          62/75   82.7% median=10.940000000000001
+init120         68/75   90.7% median=7.37
+init125         54/75   72.0% median=7.5
+mixed_combo     23/75   30.7% median=7.62
+mixed_hard      20/75   26.7% median=15.34
+mixed_high      22/75   29.3% median=7.51

@@ -1,7 +1,7 @@
 # 高速固定翼 1 m 球首次进入捕获
 
 当前分支：`experiment/b30-fixedwing-guidance-ablations`  
-当前版本：39.0.0
+当前版本：40.0.0
 
 本分支只保留当前固定翼实验栈：AirLib 高速固定翼、100 m/s 目标、125 m/s 速度上限、10 km 场地、1 m 球首次进入、视觉/云台 FOV 与制导消融。
 
@@ -39,6 +39,7 @@
 | B38 + PPO 25 cm（5 种子） | 67/75（89.3%）；B38 pure PN 同批 66/75 |
 | B37 + PPO 25 cm（5 种子） | 74/75（98.7%）；与 B37 持平 |
 | **B39 long curriculum PPO** | 24 updates ×3 seeds；complex_hard 22.2%（PN 23.3%）；mixed_hard 5.3%（PN 4.0%，PPN 29.3%） |
+| **B40 evasive + degraded vision PPO** | 32 updates ×3 seeds；evasive_degraded B37-PPO 24.4% vs PN 20.0%（+4.4 pp）；clean evasive 持平；active evasive B38 22.2% vs PPN 20.0% |
 | gimbal + terminal | 61/75（81.3%） |
 | gimbal + PP | 25/75（33.3%） |
 
@@ -173,6 +174,8 @@ python -m unittest discover -s tests -q
 - `configs/capture_fixedwing_b38_ppn.yaml`：B38 传统纯比例导引（pure PN）配置。
 - `configs/capture_fixedwing_b37_ppo_curriculum.yaml`：B37 augmented PN 基座的 PPO routine→complex 课程配置。
 - `configs/capture_fixedwing_b38_ppn_ppo_curriculum.yaml`：B38 pure PN 基座的 PPO 课程配置。
+- `configs/capture_fixedwing_b37_ppo_mixed.yaml`：B40 B37 基座、混合域 randomization 的 PPO 配置。
+- `configs/capture_fixedwing_b38_ppn_ppo_mixed.yaml`：B40 B38 pure PN 基座的混合域 PPO 配置。
 - `configs/capture_fixedwing_b36_reacquire.yaml`：B36-A 目标丢失重捕获配置。
 - `configs/capture_fixedwing_b36_delay.yaml`：B36-B 执行器延迟补偿配置。
 - `configs/capture_fixedwing.yaml`：B31/B32 基础配置。
@@ -216,6 +219,7 @@ python -m unittest discover -s tests -q
 - [Batch37 · 机体系滚转映射与 25 cm 95% 名义结果](BATCH37.md)
 - [Batch38 · 纯比例导引、PPO 对比与初速/加速能力](BATCH38.md)
 - [Batch39 · 多训练种子、复杂课程与混合困难场景 PPO 对比](BATCH39.md)
+- [Batch40 · 综述约束下的主动目标、退化视觉与混合域 PPO](BATCH40.md)
 - [当前算法结构](ALGORITHM.md)
 - [B35 25 cm 可视化](visuals/b35_25cm/)
 - [B37 25 cm 可视化](visuals/b37_25cm/)

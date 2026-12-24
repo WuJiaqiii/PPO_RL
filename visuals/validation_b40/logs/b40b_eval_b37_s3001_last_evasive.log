@@ -1,0 +1,4 @@
+model B37_MIXEDPPO_last_s3001 conditions ['evasive', 'evasive_hard', 'evasive_degraded']
+evasive          9/15   60.0% median=9.8
+evasive_hard     1/15    6.7% median=24.26
+evasive_degraded   4/15   26.7% median=10.74
