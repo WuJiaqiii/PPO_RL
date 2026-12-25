@@ -116,7 +116,7 @@ class CaptureCampaign(LongCampaign):
 
 
 class CaptureFlight:
-    """Shared target-state estimation, residual-PPO and transition interface."""
+    """Shared target-state estimation and transition interface."""
 
     def __init__(self, c, e):
         self.e = e
@@ -124,7 +124,6 @@ class CaptureFlight:
         self.control = c["control"]
         self.capture = c["capture"]
         self.airframe = c["airframe"]
-        self.bound = e.u.pos.new_tensor(self.control["residual_bound"])
         self.hover = float(self.airframe["hover_thrust"])
         self.thrust_delta = float(self.airframe["thrust_delta"])
         self.max_rate = float(self.airframe.get("rate_limit_rad_s", 6.0))
@@ -145,8 +144,6 @@ class CaptureFlight:
         self.rel_v = torch.zeros_like(self.velocity)
         self.rel_a = torch.zeros_like(self.velocity)
         self.age = torch.zeros_like(self.e.age, dtype=self.current.dtype).unsqueeze(1)
-        self.delta_action = e.u.pos.new_zeros(e.n, 4)
-        self.delta = e.u.pos.new_zeros(e.n, 4)
         self.cmd = e.u.pos.new_zeros(e.n, 4)
         self.speed_des = torch.zeros(e.n, device=e.u.pos.device)
         self.target_world = torch.zeros(e.n, 3, device=e.u.pos.device)
@@ -205,13 +202,31 @@ class CaptureFlight:
         self.reacquire_sign = torch.where(visible, sign, self.reacquire_sign)
         mode = self.reacquire_mode
         lost = torch.where(visible, torch.zeros_like(self.reacquire_lost), self.reacquire_lost + 1)
-        # TRACK -> LOST -> SEARCH; any valid image returns to TRACK.
-        next_mode = torch.where((mode == 0) & (~visible), torch.ones_like(mode), mode)
+        confirm_frames = int(getattr(self, "reacquire_confirm_frames", 3))
+        confirm = getattr(self, "reacquire_confirm", torch.zeros_like(mode))
+        grace = torch.full_like(lost, int(self.reacquire_grace))
+        guard_m = float(getattr(self, "terminal_lost_guard_m", 0.0))
+        if guard_m > 0.0:
+            guard_frames = int(round(float(getattr(self, "terminal_lost_hold_s", 0.0)) / self.e.dt))
+            grace = torch.where(
+                self.e.range < guard_m,
+                torch.maximum(grace, torch.full_like(grace, guard_frames)),
+                grace,
+            )
+        # 0 TRACK, 1 COAST/LOST, 2 SEARCH, 3 CONFIRM.
+        next_mode = torch.where(visible & (mode == 0), torch.zeros_like(mode), mode)
+        next_mode = torch.where(visible & (mode > 0), torch.full_like(mode, 3), next_mode)
+        confirm = torch.where(visible & (mode > 0), confirm + 1, torch.zeros_like(confirm))
+        next_mode = torch.where((~visible) & (mode == 0), torch.ones_like(mode), next_mode)
         next_mode = torch.where(
-            (next_mode == 1) & (~visible) & (lost >= self.reacquire_grace),
-            torch.full_like(next_mode, 2), next_mode,
+            (~visible) & (mode == 1) & (lost >= grace),
+            torch.full_like(mode, 2), next_mode,
         )
-        next_mode = torch.where(visible, torch.zeros_like(next_mode), next_mode)
+        next_mode = torch.where((~visible) & (mode == 3), torch.full_like(mode, 2), next_mode)
+        next_mode = torch.where(
+            (next_mode == 3) & (confirm >= confirm_frames),
+            torch.zeros_like(next_mode), next_mode,
+        )
         search = torch.where(
             next_mode == 2,
             torch.where(visible, torch.zeros_like(self.reacquire_search), self.reacquire_search + 1),
@@ -220,49 +235,19 @@ class CaptureFlight:
         self.reacquire_mode = next_mode
         self.reacquire_lost = torch.where(next_mode == 1, lost, torch.zeros_like(lost))
         self.reacquire_search = search
+        self.reacquire_confirm = torch.where(next_mode == 3, confirm, torch.zeros_like(confirm))
+        if hasattr(self, "reacquire_loss_events"):
+            self.reacquire_loss_events += ((mode == 0) & (next_mode > 0)).long()
+            self.reacquire_reacq_events += ((mode > 0) & (next_mode == 0)).long()
 
-    def actor(self):
-        self.cmd = self.command()
-        signed_log = self.raw.sign() * self.raw.abs().log1p()
-        return torch.cat(
-            [
-                signed_log,
-                self.current[:, 3:],
-                self.target_velocity,
-                self.velocity - self.target_velocity,
-                self.target_acc[:, :2],
-                self.cmd.tanh(),
-            ],
-            dim=1,
-        )
-
-    def value_input(self):
-        e = self.e
-        tau = torch.stack((e.u.tau_rate, e.u.tau_thrust), 1) * 10
-        return torch.cat(
-            [
-                e.ref - e.u.pos,
-                self.rel_v,
-                self.rel_a,
-                self.current[:, 3:],
-                tau,
-                e.wind[:, None],
-                e.u.drag[:, None],
-                self.current.new_zeros(e.n, 2),
-                e.noise_px,
-            ],
-            dim=1,
-        )
-
-    def transition(self, residual):
-        action = (self.cmd + self.bound * residual).tanh()
+    def transition(self):
+        action = self.cmd.tanh()
         o, reward, bad, timeout, captured = self.e.transition(action)
         if getattr(self.e, "relative_velocity", None) is not None:
             vel = self.e.relative_velocity
             self.rel_a = torch.where(self.age > 0, (vel - self.rel_v) / self.e.dt, 0.0)
             self.rel_v = vel
         self.update(o, self.e.raw, self.e.dt)
-        reward = reward - 0.02 * residual.square().sum(1)
         return reward, bad, timeout, captured
 
     def reset(self, mask):
@@ -287,19 +272,30 @@ class CaptureFlight:
         self.reacquire_lost = torch.where(mask, torch.zeros_like(self.reacquire_lost), self.reacquire_lost)
         self.reacquire_search = torch.where(mask, torch.zeros_like(self.reacquire_search), self.reacquire_search)
         self.reacquire_sign = torch.where(mask, torch.ones_like(self.reacquire_sign), self.reacquire_sign)
+        if hasattr(self, "reacquire_confirm"):
+            self.reacquire_confirm = torch.where(
+                mask, torch.zeros_like(self.reacquire_confirm), self.reacquire_confirm
+            )
+        if hasattr(self, "reacquire_loss_events"):
+            self.reacquire_loss_events = torch.where(
+                mask, torch.zeros_like(self.reacquire_loss_events), self.reacquire_loss_events
+            )
+            self.reacquire_reacq_events = torch.where(
+                mask, torch.zeros_like(self.reacquire_reacq_events), self.reacquire_reacq_events
+            )
         self.cmd = torch.where(mask[:, None], torch.zeros_like(self.cmd), self.cmd)
 
     def step(self):
         self.cmd = self.command()
-        return self.transition(self.delta_action)
+        return self.transition()
 
 
 @torch.no_grad()
-def evaluate_capture(c, models, seed, device, validation=False, residual_scale=1.0):
-    """Evaluate fixed or residual-PPO controllers on the capture task."""
+def evaluate_capture(c, seed, device, validation=False):
+    """Evaluate the analytic fixed-wing controller on the capture task."""
     p = c["long_range"]
     cases = conditions(p) if not validation else [("ideal", d) for d in p["fit"]["validation_depths"]]
-    blocks = [(name, k, d) for name in models for k, d in cases]
+    blocks = [("capture", k, d) for k, d in cases]
     e = CaptureCampaign(c, blocks, seed, device, "validation" if validation else "test")
     flight = make_capture_flight(c, e)
     n = e.n
@@ -314,24 +310,11 @@ def evaluate_capture(c, models, seed, device, validation=False, residual_scale=1
     min_fov_margin = torch.ones(n, device=device)
     visible_steps = torch.zeros(n, device=device)
     active_steps = torch.zeros(n, device=device)
-
-    per = n // len(models)
-    nets = [
-        (slice(i * per, (i + 1) * per), net)
-        for i, net in enumerate(models.values())
-        if net is not None
-    ]
     for i in range(e.horizon):
         active = (first_capture < 0) & (first_bad < 0)
         target_prev = e.ref.clone()
         target_prev[:, 0] += e.gap
-        if nets:
-            x = flight.actor()
-            for sl, net in nets:
-                flight.delta[sl] = residual_scale * net(x[sl]).tanh()
-            reward, bad, timeout, captured = flight.transition(flight.delta)
-        else:
-            reward, bad, timeout, captured = flight.step()
+        reward, bad, timeout, captured = flight.step()
 
         t = i + 1
         target_now = e.ref.clone()
@@ -406,6 +389,8 @@ def evaluate_capture(c, models, seed, device, validation=False, residual_scale=1
                     else 0.0
                 ),
                 shadow=e.shadow,
+                reacquire_loss_events=int(getattr(flight, "reacquire_loss_events", torch.zeros(n, dtype=torch.long))[i].item()),
+                reacquire_reacq_events=int(getattr(flight, "reacquire_reacq_events", torch.zeros(n, dtype=torch.long))[i].item()),
             )
         )
     if not all(torch.isfinite(min_distance)):
@@ -468,6 +453,16 @@ class FixedWingCaptureFlight(CaptureFlight):
         self.reacquire_lost = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
         self.reacquire_search = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
         self.reacquire_sign = torch.ones(e.n, device=e.u.pos.device)
+        self.reacquire_confirm_frames = max(
+            1, int(round(float(self.capture.get("reacquire_confirm_frames", 1))))
+        )
+        self.reacquire_confirm = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
+        self.reacquire_loss_events = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
+        self.reacquire_reacq_events = torch.zeros(e.n, dtype=torch.long, device=e.u.pos.device)
+        self.reacquire_heading_gain = float(self.capture.get("reacquire_heading_gain", 1.0))
+        self.reacquire_lead_s = float(self.capture.get("reacquire_lead_s", 0.0))
+        self.terminal_lost_guard_m = float(self.capture.get("terminal_lost_guard_m", 0.0))
+        self.terminal_lost_hold_s = float(self.capture.get("terminal_lost_hold_s", 0.0))
         self.delay_compensate = bool(self.capture.get("delay_compensate", False))
         self.body_bank = bool(self.capture.get("body_bank", False))
         self.control_delay_steps = int(c.get("disturbance", {}).get("actuator_delay_steps", 0))
@@ -627,13 +622,22 @@ class FixedWingCaptureFlight(CaptureFlight):
         pitch_des = (self.pitch_gain * gamma_des + alpha_trim).clamp(-0.45, 0.45)
         if self.reacquire:
             search = self.reacquire_mode == 2
-            bank_des = torch.where(
-                search, self.reacquire_sign * self.reacquire_bank, bank_des
-            ).clamp(-self.max_bank, self.max_bank)
-            pitch_des = torch.where(search, alpha_trim, pitch_des)
-            speed_des = torch.where(
-                search, self.target_velocity.norm(dim=1), speed_des
+            # Aim at the predicted target state (coasting target world +
+            # optional lead), then use heading error to command the bank.
+            pred = self.target_world + self.target_velocity * self.reacquire_lead_s
+            los_pred = pred - self.e.u.pos
+            psi_los = torch.atan2(los_pred[:, 1], los_pred[:, 0])
+            search_err = self._wrap(psi_los - psi_ctrl)
+            bank_pred = (
+                self.reacquire_heading_gain * search_err
+            ).clamp(-self.reacquire_bank, self.reacquire_bank)
+            bank_search = torch.where(
+                self.have_target, bank_pred, self.reacquire_sign * self.reacquire_bank
             )
+            bank_des = torch.where(search, bank_search, bank_des).clamp(-self.max_bank, self.max_bank)
+            speed_search = torch.where(self.have_target, self.target_velocity.norm(dim=1), speed)
+            pitch_des = torch.where(search, alpha_trim, pitch_des)
+            speed_des = torch.where(search, speed_search, speed_des)
         p_des = self.att_gain * (bank_des - phi_ctrl)
         q_des = self.att_gain * (pitch_des - theta_ctrl)
         # Coordinated turn rate; no independent nose yaw when wings are level.
@@ -641,7 +645,7 @@ class FixedWingCaptureFlight(CaptureFlight):
         rates = torch.stack((p_des, q_des, r_des), dim=1).clamp(-self.max_rate, self.max_rate)
         throttle = (self.throttle_min + self.speed_gain * (speed_des - speed)).clamp(0.0, 1.0)
         action = torch.cat(((2.0 * throttle - 1.0)[:, None], rates / self.rate_scale), dim=1)
-        return (action + self.delta_action).clamp(-1.0, 1.0)
+        return action.clamp(-1.0, 1.0)
 
 
 def make_capture_flight(c, e):

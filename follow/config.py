@@ -34,8 +34,6 @@ def settings(config):
         0 < a["reference_mps"] < c["world"]["speed_limit"]
         and 0 < a["tilt_ref_deg"] <= a["loaded_ref_deg"] <= a["loaded_deg"] < 80
         and all(len(x) == 2 and 0 <= x[0] < x[1] for x in (a["fade_m"], a["drag_band"]))
-        and len(a["residual_bound"]) == 4
-        and all(v > 0 for v in a["residual_bound"])
         and all(
             a[k] > 0
             for k in (
@@ -53,8 +51,6 @@ def settings(config):
         and c.get("airframe", {}).get("airlib_fixedwing", False)
     ):
         raise ValueError("fixed-wing capture requires capture/radius, fixedwing profile and airlib_fixedwing")
-    if not all(integer(v) for v in (c["width"], c["ppo"]["epochs"], c["ppo"]["batch"])):
-        raise ValueError("invalid PPO dimensions")
     p = c["long_range"]
     fit = p["fit"]
     world = c["world"]
@@ -93,7 +89,7 @@ def settings(config):
         raise ValueError("independent train/selection/test seeds required")
     if not (
         0 < p["ideal_min_px"] <= cam["min_px"]
-        and world["max_error"] <= p["ideal_max_error"] <= 500
+        and world["max_error"] <= p["ideal_max_error"] <= max(500.0, float(p.get("max_depth_m", 260.0)))
     ):
         raise ValueError("invalid ideal envelope")
     for profile, depths in [
@@ -104,7 +100,9 @@ def settings(config):
         pixels = cam["min_px"] if profile == "native" else p["ideal_min_px"]
         error = world["max_error"] if profile == "native" else p["ideal_max_error"]
         maximum = min(
-            260.0, error + c["gap"], cam["focal_px"] * cam["target_m"] / pixels
+            float(p.get("max_depth_m", 260.0)),
+            error + c["gap"],
+            cam["focal_px"] * cam["target_m"] / pixels,
         )
         if (
             not depths

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Run a named validation suite with Wilson confidence intervals.
+"""Validate the B43 head-on and B44 reacquisition scenarios.
 
 Examples:
-  python validate.py --suite nominal --seeds 429101 429102 429103 429104 429105
-  python validate.py --suite rich --seeds 429101 429102 429103 429104 429105
-  python validate.py --suite hard --seeds 429101
+  python validate.py --config configs/capture_fixedwing_b37_headon.yaml \
+      --suite headon --seeds 429101 429102
+  python validate.py --config configs/capture_fixedwing_b37_headon_reacquire.yaml \
+      --suite b44_headon --seeds 429101 429102
 """
 from argparse import ArgumentParser
 from copy import deepcopy
@@ -14,53 +15,18 @@ import math
 from pathlib import Path
 import statistics
 
-import batch30
 from follow.config import settings
 from follow.capture import evaluate_capture
 
 
 CONDITIONS = {
     "nominal": {},
-    "target110": {"campaign": {"target_speed_mps": 110.0}},
-    "init80": {"campaign": {"initial_speed_mps": 80.0}},
-    "init120": {"campaign": {"initial_speed_mps": 120.0}},
-    "init125": {"campaign": {"initial_speed_mps": 125.0}},
-    "routine": {"campaign": {"families": ["retain", "surge", "climb"]}},
-    "complex": {"campaign": {"families": ["turns", "mixed"]}},
-    "complex_hard": {
-        "campaign": {"families": ["turns", "mixed"], "initial_speed_mps": 120.0,
-                     "target_speed_mps": 110.0},
-        "center_sigma_px": 1.0, "wind_mps": 10.0,
-        "disturbance": {"actuator_delay_steps": 1, "gust_amp": 0.8, "wind_phase_deg": 0.0},
-    },
     "evasive": {"campaign": {"families": ["evasive"]}},
     "weave": {"campaign": {"families": ["weave"]}},
     "break": {"campaign": {"families": ["break"]}},
-    "pop": {"campaign": {"families": ["pop"]}},
-    "weave_hard": {
-        "campaign": {"families": ["weave"], "initial_speed_mps": 120.0,
-                     "target_speed_mps": 110.0},
-        "center_sigma_px": 1.0, "wind_mps": 10.0,
-        "disturbance": {"actuator_delay_steps": 1, "gust_amp": 0.8, "wind_phase_deg": 0.0},
-    },
-    "break_hard": {
-        "campaign": {"families": ["break"], "initial_speed_mps": 120.0,
-                     "target_speed_mps": 110.0},
-        "center_sigma_px": 1.0, "wind_mps": 10.0,
-        "disturbance": {"actuator_delay_steps": 1, "gust_amp": 0.8, "wind_phase_deg": 0.0},
-    },
-    "pop_hard": {
-        "campaign": {"families": ["pop"], "initial_speed_mps": 120.0,
-                     "target_speed_mps": 110.0},
-        "center_sigma_px": 1.0, "wind_mps": 10.0,
-        "disturbance": {"actuator_delay_steps": 1, "gust_amp": 0.8, "wind_phase_deg": 0.0},
-    },
-    "init60": {"campaign": {"initial_speed_mps": 60.0}},
-    "target80": {"campaign": {"target_speed_mps": 80.0}},
-    "target120": {"campaign": {"target_speed_mps": 120.0}},
-    "delay3": {"disturbance": {"actuator_delay_steps": 3}},
-    "noise2": {"center_sigma_px": 2.0},
-    "wind20": {"wind_mps": 20.0},
+    "delay2": {"disturbance": {"actuator_delay_steps": 2}},
+    "noise1": {"center_sigma_px": 1.0},
+    "init120": {"campaign": {"initial_speed_mps": 120.0}},
     "evasive_hard": {
         "campaign": {"families": ["evasive"], "initial_speed_mps": 120.0,
                      "target_speed_mps": 110.0},
@@ -77,71 +43,53 @@ CONDITIONS = {
             "gimbal_servo_gain": 6.0,
         }},
     },
-    "mixed_combo": {
-        "campaign": {"initial_speed_mps": 120.0},
-        "center_sigma_px": 1.0,
-        "disturbance": {"actuator_delay_steps": 1},
-    },
-    "mixed_hard": {
-        "campaign": {"initial_speed_mps": 120.0, "target_speed_mps": 110.0},
-        "center_sigma_px": 1.0, "wind_mps": 10.0,
-        "disturbance": {"actuator_delay_steps": 2, "gust_amp": 0.8, "wind_phase_deg": 0.0},
-    },
-    "mixed_high": {
-        "campaign": {"initial_speed_mps": 125.0},
-        "center_sigma_px": 1.0,
-        "disturbance": {"actuator_delay_steps": 1, "gust_amp": 0.8},
-    },
-    "roll20": {"campaign": {"initial_attitude_deg": [20.0, 0.0, 0.0]}},
-    "pitch20": {"campaign": {"initial_attitude_deg": [0.0, 20.0, 0.0]}},
-    "offset2": {"campaign": {"initial_offset_scale": 2.0}},
-    "wind10": {"wind_mps": 10.0},
-    "target90": {"campaign": {"target_speed_mps": 90.0}},
-    "yaw30": {"campaign": {"initial_attitude_deg": [0.0, 0.0, 30.0]}},
-    "yaw60": {"campaign": {"initial_attitude_deg": [0.0, 0.0, 60.0]}},
-    "delay1": {"disturbance": {"actuator_delay_steps": 1}},
-    "delay2": {"disturbance": {"actuator_delay_steps": 2}},
-    "gust": {"wind_mps": 10.0, "disturbance": {"gust_amp": 0.8}},
-    "noise1": {"center_sigma_px": 1.0},
-    "gimbal_low": {"world": {"camera": {
-        "gimbal_servo_rate_deg_s": 90.0,
-        "gimbal_servo_accel_deg_s2": 300.0,
-        "gimbal_servo_gain": 6.0,
-    }}},
-    "visible25": {"capture": {"require_visible": True}},
-    "full_gimbal": {"world": {"camera": {
-        "gimbal_pan_deg": 180.0,
-        "gimbal_tilt_deg": 90.0,
-    }}},
-    "shadow": {"diagnostics": {"shadow": True}},
 }
 
+# Head-on (opposite target direction) validation. The target is physically
+# larger (2 m apparent size) so it remains visible at 0.5--1.5 km; the score is
+# still the same 25 cm geometric first-entry sphere.
+CONDITIONS.update({
+    "headon_r500": {"long_range": {"native": [], "ideal": [500]}},
+    "headon_r750": {"long_range": {"native": [], "ideal": [750]}},
+    "headon_r1000": {"long_range": {"native": [], "ideal": [1000]}},
+    "headon_r1250": {"long_range": {"native": [], "ideal": [1250]}},
+    "headon_r1500": {"long_range": {"native": [], "ideal": [1500]}},
+    "headon_t80": {"long_range": {"native": [], "ideal": [1000]}, "campaign": {"target_speed_mps": 80.0}},
+    "headon_t110": {"long_range": {"native": [], "ideal": [1000]}, "campaign": {"target_speed_mps": 110.0}},
+    "headon_t120": {"long_range": {"native": [], "ideal": [1000]}, "campaign": {"target_speed_mps": 120.0}},
+    "headon_i80": {"long_range": {"native": [], "ideal": [1000]}, "campaign": {"initial_speed_mps": 80.0}},
+    "headon_i125": {"long_range": {"native": [], "ideal": [1000]}, "campaign": {"initial_speed_mps": 125.0}},
+    "headon_weave": {"long_range": {"native": [], "ideal": [1500]}, "campaign": {"families": ["weave"]}},
+    "headon_break": {"long_range": {"native": [], "ideal": [1500]}, "campaign": {"families": ["break"]}},
+    "headon_evasive": {"long_range": {"native": [], "ideal": [1500]}, "campaign": {"families": ["evasive"]}},
+    "headon_delay1": {"long_range": {"native": [], "ideal": [1000]}, "disturbance": {"actuator_delay_steps": 1}},
+    "headon_noise1": {"long_range": {"native": [], "ideal": [1000]}, "center_sigma_px": 1.0},
+})
+
 SUITES = {
-    "nominal": ["nominal"],
-    "rich": ["nominal", "target110", "init80", "init120", "roll20", "pitch20", "offset2", "wind10"],
-    "hard": ["target90", "yaw30", "yaw60"],
-    "stability": ["nominal", "delay1", "delay2", "gust", "noise1", "gimbal_low", "init120", "target110"],
-    "visibility": ["visible25"],
-    "delay": ["delay1", "delay2"],
-    "reacquire": ["nominal"],
-    "maneuver": ["routine", "complex"],
-    "complexity": ["routine", "complex", "complex_hard"],
-    "speed": ["nominal", "init80", "init120", "init125"],
-    "mixed": ["nominal", "delay1", "delay2", "noise1", "init80", "init120", "init125",
-              "mixed_combo", "mixed_hard", "mixed_high"],
-    "mixed_complex": ["complex", "complex_hard"],
-    "evasive": ["evasive", "evasive_hard", "evasive_degraded"],
-    "evasive_clean": ["evasive"],
-    "b42_core": ["nominal", "routine", "complex", "evasive", "weave", "break", "pop",
-                 "init60", "init80", "init120", "init125",
-                 "target80", "target110", "target120",
-                 "delay1", "delay2", "delay3", "noise1", "noise2", "gimbal_low"],
-    "b42_stress": ["wind10", "wind20", "gust", "roll20", "pitch20", "yaw30", "offset2",
-                   "mixed_combo", "mixed_hard", "mixed_high", "complex_hard",
-                   "evasive_degraded", "evasive_hard", "weave_hard", "break_hard", "pop_hard"],
-    "state_ref": ["full_gimbal", "shadow"],
-    "all": list(CONDITIONS),
+    "headon": [
+        "headon_r500", "headon_r750", "headon_r1000", "headon_r1250", "headon_r1500",
+        "headon_t80", "headon_t110", "headon_t120", "headon_i80", "headon_i125",
+        "headon_weave", "headon_break", "headon_evasive", "headon_delay1", "headon_noise1",
+    ],
+    "b44_reacquire": [
+        "nominal", "evasive", "evasive_hard", "evasive_degraded",
+        "weave", "break", "delay2", "noise1", "init120",
+    ],
+    "b44_headon": [
+        "headon_r1000", "headon_r1500", "headon_weave",
+        "headon_evasive", "headon_delay1", "headon_noise1",
+    ],
 }
+
+
+def deep_update(dst, src):
+    for key, value in src.items():
+        if isinstance(value, dict) and isinstance(dst.get(key), dict):
+            deep_update(dst[key], value)
+        else:
+            dst[key] = deepcopy(value)
+    return dst
 
 
 def wilson(k, n, z=1.96):
@@ -156,7 +104,7 @@ def wilson(k, n, z=1.96):
 
 def apply_condition(c, extra):
     c = deepcopy(c)
-    batch30.deep_update(c, deepcopy(extra))
+    deep_update(c, deepcopy(extra))
     return c
 
 
@@ -179,22 +127,28 @@ def aggregate(rows):
         "peak_speed": max(float(r["peak_speed"]) for r in rows) if n else None,
         "peak_tilt": max(float(r["peak_tilt"]) for r in rows) if n else None,
         "failures": fails,
+        "reacquire_loss_events_mean": (
+            statistics.mean(float(r.get("reacquire_loss_events", 0)) for r in rows)
+            if n else None
+        ),
+        "reacquire_reacq_events_mean": (
+            statistics.mean(float(r.get("reacquire_reacq_events", 0)) for r in rows)
+            if n else None
+        ),
     }
 
 
 def main():
     ap = ArgumentParser()
-    ap.add_argument("--config", default="configs/capture_fixedwing_b33.yaml")
-    ap.add_argument("--variant", default="b33_best")
-    ap.add_argument("--suite", default="nominal", choices=sorted(SUITES))
+    ap.add_argument("--config", default="configs/capture_fixedwing_b37_headon_reacquire.yaml")
+    ap.add_argument("--suite", default="b44_headon", choices=sorted(SUITES))
     ap.add_argument("--seeds", nargs="+", type=int, default=[429101, 429102, 429103, 429104, 429105])
-    ap.add_argument("--out", default="runs/b34_validation")
+    ap.add_argument("--out", default="runs/b44_headon")
     args = ap.parse_args()
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     base = settings(args.config)
-    batch30.deep_update(base, batch30.VARIANTS.get(args.variant, {}))
     base["backend"] = "airlib"
     base.setdefault("wind_mps", 0.0)
 
@@ -205,7 +159,7 @@ def main():
         c = apply_condition(base, CONDITIONS[name])
         rows = []
         for seed in args.seeds:
-            rows.extend(evaluate_capture(c, {"capture": None}, seed, "cpu"))
+            rows.extend(evaluate_capture(c, seed, "cpu"))
         summary = aggregate(rows)
         results[name] = summary
         for r in rows:
@@ -216,7 +170,6 @@ def main():
             fam.setdefault(r["family"], []).append(r)
         print(f"{name:12s} {summary['captured']:3d}/{summary['n']:<3d} "
               f"{summary['rate']*100:5.1f}%  median={summary['median_capture_s']}")
-    # Combine all conditions in the requested suite.
     all_rows = [r for rows in family.values() for famrows in rows.values() for r in famrows]
     results["_combined"] = aggregate(all_rows)
 
@@ -228,8 +181,8 @@ def main():
     with open(out / "validation.json", "w") as f:
         json.dump(results, f, indent=2, default=str)
     with open(out / "validation.md", "w") as f:
-        f.write("# B34 validation\n\n")
-        f.write(f"config: `{args.config}`  \nvariant: `{args.variant}`  \n")
+        f.write("# Fixed-wing capture validation\n\n")
+        f.write(f"config: `{args.config}`  \n")
         f.write(f"suite: `{args.suite}`  \nseeds: `{args.seeds}`\n\n")
         f.write("| condition | captured | rate | 95% CI | median s | failures |\n")
         f.write("|---|---:|---:|---|---:|---|\n")

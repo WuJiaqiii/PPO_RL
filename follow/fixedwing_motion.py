@@ -11,7 +11,7 @@ def _integrate(v, dt=0.02):
     return np.r_[0.0, np.cumsum((v[:-1] + v[1:]) * 0.5 * dt)]
 
 
-def draw(family, seed, slot, steps, speed_mps=SPEED_MPS):
+def draw(family, seed, slot, steps, speed_mps=SPEED_MPS, direction=1.0):
     if family not in FAMILIES:
         raise ValueError(f"unknown fixed-wing target family: {family}")
     rng = np.random.default_rng([seed, FAMILIES.index(family), slot])
@@ -98,7 +98,7 @@ def draw(family, seed, slot, steps, speed_mps=SPEED_MPS):
 
     vx = speed * modulation * np.cos(psi)
     vy = speed * modulation * np.sin(psi)
-    x = _integrate(vx)
+    x = _integrate(vx) * float(direction)
     y = _integrate(vy)
     info = dict(
         family=family,

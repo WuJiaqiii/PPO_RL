@@ -1,27 +1,25 @@
 #!/usr/bin/env python3
-"""Record and visualize one B33 fixed-wing capture episode.
+"""Record and visualize one B43/B44 fixed-wing capture episode.
 
 Example:
-  python visualize.py --config configs/capture_fixedwing_b33.yaml \
-    --variant b33_best --seed 429101 --family turns --profile ideal --depth 150 \
-    --out runs/b34_visuals/turns_ideal150
+  python visualize.py --config configs/capture_fixedwing_b37_headon_reacquire.yaml \
+    --seed 429101 --family retain --profile ideal --depth 1000 \
+    --out runs/b44_visual/headon_r1000
 """
 from argparse import ArgumentParser
 
-import batch30
 from follow.config import settings
 from follow.visualize import record_episode, visualize_record
 
 
 def main():
     ap = ArgumentParser()
-    ap.add_argument("--config", default="configs/capture_fixedwing_b33.yaml")
-    ap.add_argument("--variant", default="b33_best")
+    ap.add_argument("--config", default="configs/capture_fixedwing_b37_headon_reacquire.yaml")
     ap.add_argument("--seed", type=int, default=429101)
-    ap.add_argument("--family", default="turns")
+    ap.add_argument("--family", default="retain")
     ap.add_argument("--profile", default="ideal", choices=["ideal", "native"])
-    ap.add_argument("--depth", type=float, default=150.0)
-    ap.add_argument("--out", default="runs/b34_visuals/turns_ideal150")
+    ap.add_argument("--depth", type=float, default=1000.0)
+    ap.add_argument("--out", default="runs/b44_visual/headon_r1000")
     ap.add_argument("--fps", type=int, default=10)
     ap.add_argument("--max-seconds", type=float, default=30.0)
     ap.add_argument("--initial-speed", type=float, default=None)
@@ -32,7 +30,6 @@ def main():
     args = ap.parse_args()
 
     c = settings(args.config)
-    batch30.deep_update(c, batch30.VARIANTS.get(args.variant, {}))
     c["backend"] = "airlib"
     c.setdefault("wind_mps", 0.0)
     if args.initial_speed is not None:

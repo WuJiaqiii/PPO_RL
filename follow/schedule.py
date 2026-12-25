@@ -1,4 +1,4 @@
-"""Curriculum schedule shared by training and config validation."""
+"""Validation seed schedule used by config validation."""
 
 
 def plan(fit):

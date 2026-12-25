@@ -22,8 +22,10 @@ class LongCampaign(Plant):
         self.target_speed = float(campaign.get("target_speed_mps", 100.0))
         self.initial_speed = campaign.get("initial_speed_mps")
         self.initial_attitude = [float(v) for v in campaign.get("initial_attitude_deg", [0.0, 0.0, 0.0])]
+        self.initial_attitude_random_scale = float(campaign.get("initial_attitude_random_scale", 1.0))
         self.initial_offset_scale = float(campaign.get("initial_offset_scale", 1.0))
         self.initial_velocity_aligned = bool(campaign.get("initial_velocity_aligned", False))
+        self.target_direction = float(campaign.get("target_direction", 1.0))
         seconds = (
             fit["chunk_s"] * fit["chunks"]
             if self.training
@@ -54,7 +56,7 @@ class LongCampaign(Plant):
         self.horizon = seconds * 50
         from .fixedwing_motion import draw as draw_fn
         draws = [
-            draw_fn(f, seed, i, self.horizon, self.target_speed)
+            draw_fn(f, seed, i, self.horizon, self.target_speed, self.target_direction)
             for f in families for i in range(samples)
         ]
         self.info = [q for _, q in draws]
@@ -253,7 +255,7 @@ class LongCampaign(Plant):
         gen = torch.Generator(device=self.device).manual_seed(seed)
         torch.rand(n, 11, generator=gen, device=self.device)
         r = (2 * torch.rand(n, 11, generator=gen, device=self.device) - 1) * 0.55
-        self.u.rot = tile(exp_so3(0.2 * r[:, 6:9], self._eye[:n]))
+        self.u.rot = tile(exp_so3(0.2 * self.initial_attitude_random_scale * r[:, 6:9], self._eye[:n]))
         if any(self.initial_attitude):
             offset = exp_so3(
                 torch.tensor([self.initial_attitude], device=self.device)

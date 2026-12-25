@@ -13,15 +13,12 @@ except Exception:  # pragma: no cover - optional native backend
     FixedWingFleet, LIB = None, None
 
 
-CONFIG = "configs/capture_fixedwing.yaml"
-
-
 class CaptureTask(unittest.TestCase):
     def setUp(self):
         torch.set_num_threads(1)
 
     def small(self):
-        c = settings(CONFIG)
+        c = settings("configs/capture_fixedwing_b37_delay.yaml")
         c["long_range"].update(
             samples=1,
             seeds=[429101],
@@ -37,15 +34,32 @@ class CaptureTask(unittest.TestCase):
         c.update(backend="airlib", wind_mps=0.0)
         return c
 
-    def test_config(self):
-        c = settings(CONFIG)
+    def test_config_b37b(self):
+        c = settings("configs/capture_fixedwing_b37_delay.yaml")
+        self.assertEqual(c["algorithm"], "B37-B")
         self.assertTrue(c["airframe"]["airlib_fixedwing"])
-        self.assertEqual(c["task"], "capture")
-        self.assertEqual(c["capture"]["radius_m"], 1.0)
-        self.assertEqual(c["capture"]["guidance"], "pd")
-        self.assertEqual(c["start_modes"], ["matched"])
-        self.assertEqual(c["world"]["camera"]["mode"], "world")
-        self.assertEqual(c["world"]["bounds_m"][:2], [10000, 10000])
+        self.assertEqual(c["capture"]["radius_m"], 0.25)
+        self.assertEqual(c["capture"]["guidance"], "pn")
+        self.assertEqual(c["world"]["camera"]["mode"], "gimbal_servo")
+        self.assertFalse(c["capture"].get("reacquire", False))
+
+    def test_config_b43_headon(self):
+        c = settings("configs/capture_fixedwing_b37_headon.yaml")
+        self.assertEqual(c["algorithm"], "B37-B-headon")
+        self.assertEqual(c["capture"]["radius_m"], 0.25)
+        self.assertEqual(c["campaign"]["target_direction"], -1.0)
+        self.assertEqual(c["campaign"]["initial_offset_scale"], 0.0)
+        self.assertEqual(c["campaign"]["initial_attitude_random_scale"], 0.0)
+        self.assertEqual(c["world"]["camera"]["target_m"], 2.0)
+        self.assertEqual(c["long_range"]["max_depth_m"], 2000)
+
+    def test_config_b44(self):
+        c = settings("configs/capture_fixedwing_b37_headon_reacquire.yaml")
+        self.assertEqual(c["algorithm"], "B44-B37-headon")
+        self.assertTrue(c["capture"]["coast_target"])
+        self.assertTrue(c["capture"]["reacquire"])
+        self.assertEqual(c["capture"]["reacquire_confirm_frames"], 3)
+        self.assertEqual(c["capture"]["terminal_lost_guard_m"], 50.0)
 
     def test_continuous_segment(self):
         a = torch.tensor([[3.0, 0.0, 0.0], [0.0, 2.0, 0.0]])
@@ -65,25 +79,14 @@ class CaptureTask(unittest.TestCase):
                 self.assertAlmostEqual(float(speed.mean()), 100.0, delta=1.0)
             self.assertAlmostEqual(info["target_speed_mps"], 100.0)
 
-    def test_fixedwing_config_airborne(self):
-        c = settings(CONFIG)
-        self.assertTrue(c["airframe"]["airlib_fixedwing"])
-        self.assertEqual(c["start_modes"], ["matched"])
-        self.assertEqual(c["motion_profile"], "fixedwing")
-        self.assertAlmostEqual(c["airframe"]["thrust_delta"] / 9.81, 2.0, places=2)
-        self.assertEqual(c["world"]["bounds_m"][:2], [10000, 10000])
-
-    def test_b33_profile(self):
-        c = settings("configs/capture_fixedwing_b33.yaml")
-        self.assertEqual(c["world"]["camera"]["mode"], "gimbal_servo")
-        self.assertEqual(c["world"]["camera"]["gimbal_servo_rate_deg_s"], 180.0)
-        self.assertEqual(c["capture"]["guidance"], "apn")
-        self.assertTrue(c["capture"]["approach_speed_control"])
-        self.assertEqual(c["capture"]["approach_range_m"], 100.0)
-        self.assertEqual(c["capture"]["approach_margin_mps"], 8.0)
+    def test_headon_target_direction(self):
+        forward, _ = fixedwing_target("retain", 429101, 0, 400, 100.0, 1.0)
+        reverse, _ = fixedwing_target("retain", 429101, 0, 400, 100.0, -1.0)
+        self.assertLess(reverse[-1, 0], reverse[0, 0])
+        self.assertGreater(forward[-1, 0], forward[0, 0])
+        self.assertAlmostEqual(float(reverse[-1, 0]), -float(forward[-1, 0]), delta=1.0)
 
     def test_guidance_helpers(self):
-        import torch
         from follow.guidance import approach_speed_limit, body_los, vertical_pn
 
         rng = torch.tensor([[5.0], [20.0]])
@@ -99,7 +102,6 @@ class CaptureTask(unittest.TestCase):
         self.assertGreater(float(vertical_pn(torch.tensor([[0.0, 0.0, -9.81]]), 0.5)[0]), 0.0)
 
     def test_gimbal_helpers(self):
-        import torch
         from follow.gimbal import desired_angles, servo_step
 
         pan, tilt = desired_angles(torch.tensor([[5.0, 1.0, 0.0]]))
@@ -112,15 +114,6 @@ class CaptureTask(unittest.TestCase):
         )
         self.assertEqual(len(state), 7)
         self.assertTrue(bool(state[6][0]))
-
-    def test_b36_profiles(self):
-        a = settings("configs/capture_fixedwing_b36_reacquire.yaml")
-        b = settings("configs/capture_fixedwing_b36_delay.yaml")
-        self.assertTrue(a["capture"]["reacquire"])
-        self.assertTrue(a["capture"]["coast_target"])
-        self.assertEqual(a["capture"]["radius_m"], 0.25)
-        self.assertTrue(b["capture"]["delay_compensate"])
-        self.assertEqual(b["capture"]["guidance"], "pn")
 
     def test_wilson_interval(self):
         from validate import wilson
@@ -148,25 +141,10 @@ class CaptureTask(unittest.TestCase):
         self.assertGreater(w, 0)
         self.assertGreater(h, 0)
 
-    def test_batch30_variants(self):
-        import batch30
-
-        c = settings(CONFIG)
-        batch30.deep_update(c, batch30.VARIANTS["e2_gimbal_apn"])
-        self.assertEqual(c["world"]["camera"]["mode"], "gimbal")
-        self.assertEqual(c["capture"]["guidance"], "apn")
-        batch30.deep_update(c, batch30.VARIANTS["e2_servo_apn"])
-        self.assertEqual(c["world"]["camera"]["mode"], "gimbal_servo")
-        self.assertEqual(batch30.VARIANTS["e3_ppo_apn"]["capture"]["guidance"], "apn")
-        batch30.deep_update(c, batch30.VARIANTS["e2_servo_fast_ff"])
-        self.assertEqual(c["world"]["camera"]["mode"], "gimbal_servo")
-        self.assertEqual(c["world"]["camera"]["gimbal_servo_rate_deg_s"], 180.0)
-        self.assertEqual(batch30.VARIANTS["e3_ppo_servo_fast_apn"]["capture"]["guidance"], "apn")
-
     @unittest.skipUnless(LIB is not None and LIB.exists(), "build AirLib first")
     def test_fixedwing_airlib_retains(self):
         c = self.small()
-        rows = evaluate_capture(c, {"capture": None}, 429101, "cpu")
+        rows = evaluate_capture(c, 429101, "cpu")
         self.assertEqual(len(rows), 3)
         self.assertTrue(all("fov_margin_min" in r for r in rows))
         self.assertTrue(all(r["shadow"] is False for r in rows))
@@ -176,7 +154,7 @@ class CaptureTask(unittest.TestCase):
         for mode in ("world", "body", "gimbal", "gimbal_servo"):
             c = self.small()
             c["world"]["camera"]["mode"] = mode
-            rows = evaluate_capture(c, {"capture": None}, 429101, "cpu")
+            rows = evaluate_capture(c, 429101, "cpu")
             self.assertEqual(len(rows), 3)
             self.assertTrue(all(0.0 <= float(r["visible_fraction"]) <= 1.0 for r in rows))
             self.assertTrue(all(math.isfinite(float(r["fov_margin_min"])) for r in rows))

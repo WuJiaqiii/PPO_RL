@@ -35,19 +35,16 @@ control:
   loaded_ref_deg: 50.0
   disturbance_tau: 0.2
   accel_limit: 30.0
-  residual_bound: [0.12, 0.06, 0.06, 0.04]
   accel_tau: 0.05
   reference_mps: 110.0
   loaded_deg: 55.0
   fade_m: [1.0, 4.0]
   drag_band: [0.12, 0.16]
   velocity_tau: 0.0
-width: 64
 disturbance:
   actuator_delay_steps: 0
   gust_amp: 0.0
   wind_phase_deg: 0.0
-ppo: {epochs: 2, batch: 8192, actor_lr: 0.00003, critic_lr: 0.0005}
 envelope:
   max_tilt_deg: 70.0
   min_heading_cos: -1.0
@@ -92,14 +89,6 @@ capture:
   fov_pan_margin_deg: 65.0
   fov_tilt_margin_deg: 45.0
   heading_gain: 0.5
-  reward:
-    progress_weight: 0.02
-    progress_cap_mps: 120.0
-    time_cost: 0.002
-    action_weight: 0.005
-    attitude_weight: 0.001
-    capture_bonus: 50.0
-    failure_penalty: 20.0
 soft_speed: {hard_mps: 135.0, ticks: 50}
 campaign:
   families: [retain, surge, turns, climb, mixed]
