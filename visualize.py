@@ -26,6 +26,7 @@ def main():
     ap.add_argument("--max-seconds", type=float, default=30.0)
     ap.add_argument("--initial-speed", type=float, default=None)
     ap.add_argument("--target-speed", type=float, default=None)
+    ap.add_argument("--condition", default=None)
     ap.add_argument("--no-3d", action="store_true")
     ap.add_argument("--no-gif", action="store_true")
     args = ap.parse_args()
@@ -38,6 +39,11 @@ def main():
         c["campaign"]["initial_speed_mps"] = args.initial_speed
     if args.target_speed is not None:
         c["campaign"]["target_speed_mps"] = args.target_speed
+    if args.condition:
+        from validate import CONDITIONS, apply_condition
+        if args.condition not in CONDITIONS:
+            raise SystemExit(f"unknown condition: {args.condition}")
+        c = apply_condition(c, CONDITIONS[args.condition])
     rec, summary = record_episode(
         c, args.seed, args.family, args.profile, args.depth,
         max_seconds=args.max_seconds,
