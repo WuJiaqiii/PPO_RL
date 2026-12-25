@@ -17,7 +17,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--title", default="Fixed-wing 25 cm first-entry")
     args = ap.parse_args()
-    data = json.loads(Path(args.json).read_text())
+    data = {k: v for k, v in json.loads(Path(args.json).read_text()).items()
+            if not k.startswith("_")}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
